@@ -67,7 +67,7 @@ test.describe("LocaleSwitcher E2E", () => {
         }),
       });
     });
-    await page.setViewportSize({ width: 1024, height: 800 });
+    await page.setViewportSize({ width: 1101, height: 800 }); // narrowest desktop width (hamburger at max-width: 1100px)
     await page.goto(`${BASE}/about`, { waitUntil: "networkidle" });
 
     const adminTrigger = page.locator(".nav-admin-trigger");
