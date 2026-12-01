@@ -24,6 +24,7 @@ const sampleListings: MerchantListing[] = [
     name: { zh: "花甲書店", en: "Flower Armor Books" },
     category: { zh: "書店", en: "Books" },
     mapsUrl: "https://maps.app.goo.gl/example",
+    location: null,
     offers: [
       {
         id: "1:3",
@@ -65,6 +66,22 @@ describe("MerchantsPage", () => {
     expect(markup).toContain("花甲書店");
     expect(markup).toContain("購書9折");
     expect(markup).toContain('href="/merchants/1"');
+  });
+
+  it("passes the map view from the URL and keeps the list as the default", async () => {
+    vi.mocked(getMerchantDirectory).mockResolvedValue(sampleListings);
+    const render = async (view?: string) => renderToStaticMarkup(
+      createElement(Provider, { locale: "zh-TW", messages: zh, timeZone: "Asia/Taipei" },
+        await MerchantsPage({ searchParams: Promise.resolve(view ? { view } : {}) })),
+    );
+
+    const mapMarkup = await render("map");
+    expect(mapMarkup).toMatch(/aria-current="page" href="\/merchants\?view=map"/);
+    expect(mapMarkup).toContain(zh.merchants.mapUnlocatedLink);
+
+    const listMarkup = await render("unknown");
+    expect(listMarkup).toMatch(/aria-current="page" href="\/merchants"/);
+    expect(listMarkup).not.toContain(zh.merchants.mapUnlocatedLink);
   });
 
   it("logs load_failed and renders MerchantDataError when fetching fails", async () => {

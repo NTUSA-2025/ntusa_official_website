@@ -1,18 +1,86 @@
 "use client";
 
-import { useMemo, useRef, useState } from "react";
+import { useMemo, useRef, useState, type ReactNode } from "react";
 import Link from "next/link";
 import { useTranslations } from "next-intl";
 import { displayText, searchMerchants, type MerchantListing } from "@/lib/merchants";
 import MerchantIcon from "./MerchantIcon";
+import MerchantMapResults from "./MerchantMapResults";
 import styles from "./merchants.module.css";
+
+export type MerchantView = "list" | "map";
+
+/** List / map switch. The view lives in the URL so Back and reload keep the same view. */
+function ViewToggle({ view }: { view: MerchantView }) {
+  const t = useTranslations("merchants");
+  return (
+    <nav className={styles.viewToggle} aria-label={t("viewLabel")}>
+      <Link href="/merchants" scroll={false} className={styles.viewOption} aria-current={view === "list" ? "page" : undefined}>
+        <MerchantIcon name="list" size={18} />
+        {t("viewList")}
+      </Link>
+      <Link href="/merchants?view=map" scroll={false} className={styles.viewOption} aria-current={view === "map" ? "page" : undefined}>
+        <MerchantIcon name="map" size={18} />
+        {t("viewMap")}
+      </Link>
+    </nav>
+  );
+}
+
+function MerchantCard({ listing, locale, fromMap }: { listing: MerchantListing; locale: string; fromMap: boolean }) {
+  const t = useTranslations("merchants");
+  const mainOffer = listing.offers[0];
+  return (
+    <Link className={styles.card} href={`/merchants/${encodeURIComponent(listing.id)}${fromMap ? "?from=map" : ""}`}>
+      <div className={styles.cardTop}>
+        <div className={styles.thumb} aria-hidden="true">
+          <MerchantIcon name="store" size={26} />
+        </div>
+        <div className={styles.identity}>
+          <h3 className={styles.cardName}>{displayText(listing.name, locale)}</h3>
+          <ul className={styles.tags}>
+            {listing.category ? (
+              <li className={styles.tag}>{displayText(listing.category, locale)}</li>
+            ) : (
+              <li className={`${styles.tag} ${styles.tagPending}`}>{t("categoryPending")}</li>
+            )}
+          </ul>
+        </div>
+      </div>
+
+      <div className={styles.offer}>
+        <span className={styles.offerLabel}>{t("primaryOffer")}</span>
+        <p className={styles.offerTitle}>{displayText(mainOffer.title, locale)}</p>
+        <p className={styles.offerMeta}>
+          <MerchantIcon name="idCard" size={18} className={styles.offerMetaIcon} />
+          <span>
+            {t("eligibility")}：
+            <span className={mainOffer.eligibility ? undefined : styles.pending}>
+              {mainOffer.eligibility ? displayText(mainOffer.eligibility, locale) : t("pending")}
+            </span>
+          </span>
+        </p>
+      </div>
+
+      <div className={styles.cardFooter}>
+        <span>{listing.offers.length > 1 ? t("moreOffers", { count: listing.offers.length - 1 }) : ""}</span>
+        <span className={styles.cta}>
+          {t("viewDetails")}
+          <MerchantIcon name="arrowRight" size={18} />
+        </span>
+      </div>
+    </Link>
+  );
+}
 
 export default function MerchantDirectoryPageClient({
   listings,
   locale,
+  view = "list",
 }: {
   listings: MerchantListing[];
   locale: string;
+  view?: MerchantView;
 }) {
   const t = useTranslations("merchants");
   const [query, setQuery] = useState("");
@@ -27,6 +95,56 @@ export default function MerchantDirectoryPageClient({
     setCategory(null);
     searchRef.current?.focus();
   };
+
+  const countText = t(hasConditions ? "resultCountFound" : "resultCountAll", { count: results.length });
+  const header = (text: string) => (
+    <div className={styles.resultsHeader}>
+      <h2 className={styles.visuallyHidden}>{t("resultsTitle")}</h2>
+      <p className={styles.count} aria-live="polite">{text}</p>
+      {listings.length > 0 && <ViewToggle view={view} />}
+    </div>
+  );
+  const list = (items: MerchantListing[], compact = false) => (
+    <ul className={compact ? `${styles.list} ${styles.listCompact}` : styles.list}>
+      {items.map((listing) => (
+        <li key={listing.id}>
+          <MerchantCard listing={listing} locale={locale} fromMap={view === "map"} />
+        </li>
+      ))}
+    </ul>
+  );
+
+  let content: ReactNode;
+  if (results.length === 0) {
+    content = (
+      <>
+        {header(countText)}
+        <div className={styles.empty}>
+          <p>{listings.length === 0 ? t("noPublished") : t("noResults")}</p>
+          {listings.length > 0 && (
+            <button type="button" className={styles.outlineButton} onClick={resetAll}>{t("clearFilters")}</button>
+          )}
+        </div>
+      </>
+    );
+  } else if (view === "map") {
+    content = (
+      <MerchantMapResults
+        results={results}
+        locale={locale}
+        fallbackCount={countText}
+        renderHeader={header}
+        renderList={(items) => list(items, true)}
+      />
+    );
+  } else {
+    content = (
+      <>
+        {header(countText)}
+        {list(results)}
+      </>
+    );
+  }
 
   return (
     <section className={styles.page}>
@@ -92,70 +210,7 @@ export default function MerchantDirectoryPageClient({
           </div>
         )}
 
-        <div className={styles.resultsHeader}>
-          <h2 className={styles.visuallyHidden}>{t("resultsTitle")}</h2>
-          <p className={styles.count} aria-live="polite">
-            {t(hasConditions ? "resultCountFound" : "resultCountAll", { count: results.length })}
-          </p>
-        </div>
-
-        {results.length === 0 ? (
-          <div className={styles.empty}>
-            <p>{listings.length === 0 ? t("noPublished") : t("noResults")}</p>
-            {listings.length > 0 && (
-              <button type="button" className={styles.outlineButton} onClick={resetAll}>{t("clearFilters")}</button>
-            )}
-          </div>
-        ) : (
-          <ul className={styles.list}>
-            {results.map((listing) => {
-              const mainOffer = listing.offers[0];
-              return (
-                <li key={listing.id}>
-                  <Link className={styles.card} href={`/merchants/${encodeURIComponent(listing.id)}`}>
-                    <div className={styles.cardTop}>
-                      <div className={styles.thumb} aria-hidden="true">
-                        <MerchantIcon name="store" size={26} />
-                      </div>
-                      <div className={styles.identity}>
-                        <h3 className={styles.cardName}>{displayText(listing.name, locale)}</h3>
-                        <ul className={styles.tags}>
-                          {listing.category ? (
-                            <li className={styles.tag}>{displayText(listing.category, locale)}</li>
-                          ) : (
-                            <li className={`${styles.tag} ${styles.tagPending}`}>{t("categoryPending")}</li>
-                          )}
-                        </ul>
-                      </div>
-                    </div>
-
-                    <div className={styles.offer}>
-                      <span className={styles.offerLabel}>{t("primaryOffer")}</span>
-                      <p className={styles.offerTitle}>{displayText(mainOffer.title, locale)}</p>
-                      <p className={styles.offerMeta}>
-                        <MerchantIcon name="idCard" size={18} className={styles.offerMetaIcon} />
-                        <span>
-                          {t("eligibility")}：
-                          <span className={mainOffer.eligibility ? undefined : styles.pending}>
-                            {mainOffer.eligibility ? displayText(mainOffer.eligibility, locale) : t("pending")}
-                          </span>
-                        </span>
-                      </p>
-                    </div>
-
-                    <div className={styles.cardFooter}>
-                      <span>{listing.offers.length > 1 ? t("moreOffers", { count: listing.offers.length - 1 }) : ""}</span>
-                      <span className={styles.cta}>
-                        {t("viewDetails")}
-                        <MerchantIcon name="arrowRight" size={18} />
-                      </span>
-                    </div>
-                  </Link>
-                </li>
-              );
-            })}
-          </ul>
-        )}
+        {content}
       </div>
     </section>
   );

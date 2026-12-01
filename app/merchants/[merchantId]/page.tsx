@@ -45,9 +45,17 @@ function OfferDetails({ offer, emphasis = false, locale, t }: { offer: MerchantO
   );
 }
 
-export default async function MerchantPage({ params }: { params: Promise<{ merchantId: string }> }) {
+export default async function MerchantPage({
+  params,
+  searchParams,
+}: {
+  params: Promise<{ merchantId: string }>;
+  searchParams?: Promise<Record<string, string | string[] | undefined>>;
+}) {
   await connection();
   const { merchantId } = await params;
+  // Cards opened from the map view link back to the map instead of the list.
+  const fromMap = (await searchParams)?.from === "map";
   const [t, locale] = await Promise.all([getTranslations("merchants"), getLocale()]);
   let listings;
   try {
@@ -76,9 +84,9 @@ export default async function MerchantPage({ params }: { params: Promise<{ merch
       <div className={styles.band}>
         <div className={styles.bandDecor} aria-hidden="true" />
         <div className={styles.bandContent}>
-          <Link className={styles.back} href="/merchants">
+          <Link className={styles.back} href={fromMap ? "/merchants?view=map" : "/merchants"}>
             <MerchantIcon name="arrowLeft" size={18} />
-            {t("backToList")}
+            {fromMap ? t("backToMap") : t("backToList")}
           </Link>
           <header className={styles.detailHeader}>
             <div className={`${styles.thumb} ${styles.heroThumb}`} aria-hidden="true">

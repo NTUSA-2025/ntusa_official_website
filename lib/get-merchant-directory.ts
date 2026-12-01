@@ -7,7 +7,8 @@ import { parseMerchantDirectory, todayInTaipei, type MerchantListing, type Merch
 const RANGES = [
   "'分類'!A:B",
   "'適用對象'!A:B",
-  "'優惠店家'!A:F",
+  // Read past column F so optional columns such as latitude/longitude are included.
+  "'優惠店家'!A:Z",
   "'優惠內容'!A:J",
 ];
 

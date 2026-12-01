@@ -1,7 +1,7 @@
 import type { ReactNode } from "react";
 
 /** Decorative line icons from the PR department merchant design. Labels come from surrounding text. */
-export type MerchantIconName = "search" | "arrowLeft" | "arrowRight" | "idCard" | "mapPin" | "store" | "close";
+export type MerchantIconName = "search" | "arrowLeft" | "arrowRight" | "idCard" | "mapPin" | "store" | "close" | "list" | "map";
 
 const PATHS: Record<MerchantIconName, ReactNode> = {
   search: (
@@ -42,6 +42,18 @@ const PATHS: Record<MerchantIconName, ReactNode> = {
       <path d="M2.5 10 4.5 4h15l2 6" />
       <path d="M2.5 10a2.4 2.4 0 0 0 4.8 0 2.4 2.4 0 0 0 4.7 0 2.4 2.4 0 0 0 4.7 0 2.4 2.4 0 0 0 4.8 0" />
       <path d="M10 20v-5h4v5" />
+    </>
+  ),
+  list: (
+    <>
+      <path d="M9 6h11M9 12h11M9 18h11" />
+      <path d="M4.5 6h.01M4.5 12h.01M4.5 18h.01" />
+    </>
+  ),
+  map: (
+    <>
+      <path d="M9 4 3.5 6v14L9 18l6 2 5.5-2V4L15 6z" />
+      <path d="M9 4v14M15 6v14" />
     </>
   ),
   close: (

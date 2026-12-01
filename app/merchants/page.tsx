@@ -12,8 +12,11 @@ export async function generateMetadata(): Promise<Metadata> {
   return { title: t("metaTitle"), description: t("intro") };
 }
 
-export default async function MerchantsPage() {
+type SearchParams = Promise<Record<string, string | string[] | undefined>>;
+
+export default async function MerchantsPage({ searchParams }: { searchParams?: SearchParams } = {}) {
   await connection();
+  const view = (await searchParams)?.view === "map" ? "map" : "list";
   let listings: MerchantListing[];
   let locale: string;
   try {
@@ -22,5 +25,5 @@ export default async function MerchantsPage() {
     logger.error("merchants.load_failed", { routePath: "/merchants", error });
     return <MerchantDataError />;
   }
-  return <MerchantDirectoryPageClient listings={listings} locale={locale} />;
+  return <MerchantDirectoryPageClient listings={listings} locale={locale} view={view} />;
 }

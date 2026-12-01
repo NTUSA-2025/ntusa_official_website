@@ -92,7 +92,7 @@ describe("getMerchantDirectory", () => {
     });
     expect(batchGet).toHaveBeenCalledWith({
       spreadsheetId: "sheet-123",
-      ranges: ["'分類'!A:B", "'適用對象'!A:B", "'優惠店家'!A:F", "'優惠內容'!A:J"],
+      ranges: ["'分類'!A:B", "'適用對象'!A:B", "'優惠店家'!A:Z", "'優惠內容'!A:J"],
       valueRenderOption: "UNFORMATTED_VALUE",
       dateTimeRenderOption: "SERIAL_NUMBER",
     });
