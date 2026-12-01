@@ -1,6 +1,7 @@
 import { unstable_cache } from "next/cache";
 import prisma from "./prisma";
 import { isPublicCaseTableMissing, latestPublicProgress } from "./student-rights-cases";
+import { logger } from "./logger";
 
 export interface HomePublicCase {
   id: string;
@@ -47,7 +48,7 @@ const getPublicCases = unstable_cache(
       if (isPublicCaseTableMissing(error)) {
         return [];
       }
-      console.error("無法讀取公開學權案件:", error);
+      logger.error("student_rights.public_cases_cache_failed", { error });
       return [];
     }
   },

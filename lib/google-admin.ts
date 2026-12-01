@@ -1,4 +1,5 @@
 import { google } from 'googleapis';
+import { logger } from './logger';
 
 const GOOGLE_SERVICE_ACCOUNT_EMAIL = process.env.GOOGLE_SERVICE_ACCOUNT_EMAIL;
 const GOOGLE_PRIVATE_KEY = process.env.GOOGLE_PRIVATE_KEY
@@ -29,7 +30,13 @@ export interface GoogleGroup {
  */
 export async function getUserGroups(userKey: string): Promise<GoogleGroup[]> {
   if (!GOOGLE_SERVICE_ACCOUNT_EMAIL || !GOOGLE_PRIVATE_KEY || !GOOGLE_WORKSPACE_ADMIN_EMAIL) {
-    console.warn('[GoogleAdmin] Credentials not fully configured. Skipping group fetch.');
+    logger.warn('google_admin.not_configured', {
+      missing: [
+        !GOOGLE_SERVICE_ACCOUNT_EMAIL && 'GOOGLE_SERVICE_ACCOUNT_EMAIL',
+        !GOOGLE_PRIVATE_KEY && 'GOOGLE_PRIVATE_KEY',
+        !GOOGLE_WORKSPACE_ADMIN_EMAIL && 'GOOGLE_WORKSPACE_ADMIN_EMAIL',
+      ].filter(Boolean),
+    });
     return [];
   }
 
@@ -37,8 +44,7 @@ export async function getUserGroups(userKey: string): Promise<GoogleGroup[]> {
     const response = await admin.groups.list({ userKey });
     return response.data.groups || [];
   } catch (error: unknown) {
-    const message = error instanceof Error ? error.message : String(error);
-    console.error(`[GoogleAdmin] Error fetching groups for ${userKey}:`, message);
+    logger.error('google_admin.groups_fetch_failed', { userKey, error });
     return [];
   }
 }

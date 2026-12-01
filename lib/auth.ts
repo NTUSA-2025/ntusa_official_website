@@ -1,6 +1,7 @@
 import { NextAuthOptions } from "next-auth";
 import GoogleProvider from "next-auth/providers/google";
 import { getUserGroups } from "./google-admin";
+import { logger } from "./logger";
 
 const PR_DEPT_GROUP_EMAIL = "pr-dept@ntusa.ntu.edu.tw";
 const PRESIDENT_GROUP_EMAIL = "president@ntusa.ntu.edu.tw";
@@ -141,6 +142,9 @@ export const authOptions: NextAuthOptions = {
     },
     async signIn({ user }) {
       const isAllowedToSignIn = user.email?.endsWith("@ntusa.ntu.edu.tw");
+      if (!isAllowedToSignIn) {
+        logger.warn("auth.sign_in_denied", { emailDomain: user.email?.split("@")[1] ?? null });
+      }
       return !!isAllowedToSignIn;
     },
     async jwt({ token, user, account }) {
@@ -194,10 +198,16 @@ export const authOptions: NextAuthOptions = {
 
           token.role = role;
           token.department = department;
+          logger.info("auth.signed_in", { actor: userEmail, role, department, groupCount: groups.length });
         } catch (error) {
-          console.error("[NextAuth] Error fetching user groups:", error);
           token.role = isReviewerUser(userEmail) ? "reviewer" : "editor";
           token.department = userEmail === PRESIDENT_GROUP_EMAIL ? "會本部" : "一般部門";
+          logger.error("auth.role_resolution_failed", {
+            actor: userEmail,
+            fallbackRole: token.role,
+            fallbackDepartment: token.department,
+            error,
+          });
         }
       }
       return token;

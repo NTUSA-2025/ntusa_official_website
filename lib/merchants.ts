@@ -1,3 +1,5 @@
+import { logger } from "./logger";
+
 export interface LocalizedText {
   zh: string;
   en: string | null;
@@ -124,7 +126,7 @@ export function parseMerchantDirectory(rows: MerchantSheetRows, today = todayInT
     const id = rowId(row.mer_id);
     const name = localized(row.name, row.name_en);
     if (!id || !name || merchants.has(id)) {
-      console.warn(`[Merchants] Skipping invalid or duplicate merchant at row ${index + 3}`);
+      logger.warn("merchants.row_skipped", { sheet: "優惠店家", row: index + 3, reason: "invalid_or_duplicate_merchant", merchantId: id });
       return;
     }
     const category = cellText(row.category);
@@ -147,7 +149,7 @@ export function parseMerchantDirectory(rows: MerchantSheetRows, today = todayInT
     const dueDate = parseSheetDate(row.due_date);
     if (id && knownMerchantIds.has(id) && !merchant) return;
     if (!merchant || !title || !description || dueDate === undefined) {
-      console.warn(`[Merchants] Skipping invalid or orphaned offer at row ${index + 3}`);
+      logger.warn("merchants.row_skipped", { sheet: "優惠內容", row: index + 3, reason: "invalid_or_orphaned_offer", merchantId: id });
       return;
     }
     if (dueDate && dueDate < today) return;
