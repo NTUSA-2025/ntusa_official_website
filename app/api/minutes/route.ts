@@ -3,6 +3,7 @@ import { getServerSession } from "next-auth/next";
 import { authOptions } from "../../../lib/auth";
 import prisma from "../../../lib/prisma";
 import { revalidatePath } from "next/cache";
+import { logger, requestContext } from "@/lib/logger";
 
 export async function GET() {
   try {
@@ -11,12 +12,13 @@ export async function GET() {
     });
     return NextResponse.json(minutes);
   } catch (error) {
-    console.error("讀取會議紀錄失敗:", error);
+    logger.error("minutes.list_failed", { method: "GET", path: "/api/minutes", error });
     return NextResponse.json({ errorCode: "INTERNAL_ERROR" }, { status: 500 });
   }
 }
 
 export async function POST(request: Request) {
+  const ctx = requestContext(request);
   try {
     const session = await getServerSession(authOptions);
     if (!session || !session.user || !session.user.email) {
@@ -24,6 +26,7 @@ export async function POST(request: Request) {
     }
 
     if (!session.user.email.endsWith("@ntusa.ntu.edu.tw")) {
+      logger.warn("minutes.create_forbidden", { ...ctx, actor: session.user.email });
       return NextResponse.json({ errorCode: "FORBIDDEN" }, { status: 403 });
     }
 
@@ -62,11 +65,12 @@ export async function POST(request: Request) {
       },
     });
 
+    logger.info("minutes.created", { ...ctx, actor: session.user.email, minuteId: newMinute.id, date: newMinute.date });
     revalidatePath("/data");
     revalidatePath("/minutes/upload");
     return NextResponse.json(newMinute, { status: 201 });
   } catch (error) {
-    console.error("建立會議紀錄失敗:", error);
+    logger.error("minutes.create_failed", { ...ctx, error });
     return NextResponse.json({ errorCode: "INTERNAL_ERROR" }, { status: 500 });
   }
 }

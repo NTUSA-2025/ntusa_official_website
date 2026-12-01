@@ -6,6 +6,7 @@ import MerchantDataError from "@/components/merchants/MerchantDataError";
 import { getMerchantDirectory } from "@/lib/get-merchant-directory";
 import { displayText } from "@/lib/merchants";
 import styles from "@/components/merchants/merchants.module.css";
+import { logger } from "@/lib/logger";
 
 export async function generateMetadata(): Promise<Metadata> {
   const t = await getTranslations("merchants");
@@ -20,7 +21,7 @@ export default async function MerchantPage({ params }: { params: Promise<{ merch
   try {
     listings = await getMerchantDirectory();
   } catch (error) {
-    console.error("無法讀取特約商家資料:", error instanceof Error ? error.message : "unknown error");
+    logger.error("merchants.load_failed", { routePath: "/merchants/[merchantId]", error });
     return <MerchantDataError />;
   }
   const listing = listings.find((item) => item.id === merchantId);

@@ -3,6 +3,7 @@ import { getServerSession } from "next-auth/next";
 import { authOptions } from "../../../lib/auth";
 import { S3Client, PutObjectCommand } from "@aws-sdk/client-s3";
 import sharp from "sharp";
+import { logger, requestContext } from "@/lib/logger";
 
 const MAX_IMAGE_BYTES = 5 * 1024 * 1024;
 const MAX_REQUEST_BYTES = 6 * 1024 * 1024;
@@ -32,11 +33,14 @@ const s3Client = new S3Client({
 });
 
 export async function POST(request: Request) {
+  const ctx = requestContext(request);
+  let actor: string | null | undefined;
   try {
     const session = await getServerSession(authOptions);
     if (!session || !session.user) {
       return NextResponse.json({ errorCode: "UNAUTHORIZED" }, { status: 401 });
     }
+    actor = session.user.email;
 
     const contentLength = Number(request.headers.get("content-length"));
     if (contentLength > MAX_REQUEST_BYTES) {
@@ -70,7 +74,8 @@ export async function POST(request: Request) {
         buffer = await sharp(input, { failOn: "error", limitInputPixels: 40_000_000 })
           .webp({ quality: 80 })
           .toBuffer();
-      } catch {
+      } catch (error) {
+        logger.warn("upload.convert_failed", { ...ctx, actor, fileType: file.type, fileBytes: file.size, error });
         return NextResponse.json({ errorCode: "INVALID_IMAGE" }, { status: 400 });
       }
       if (buffer.length > MAX_IMAGE_BYTES) {
@@ -92,11 +97,12 @@ export async function POST(request: Request) {
     // 4. 回傳結果
     // 使用 .env 中定義的公開 URL 組合出圖片路徑
     const publicUrl = `${process.env.NEXT_PUBLIC_R2_PUBLIC_URL}/${fileName}`;
+    logger.info("upload.stored", { ...ctx, actor, key: fileName, sourceType: file.type, bytes: buffer.length });
     
     return NextResponse.json({ url: publicUrl });
 
   } catch (error) {
-    console.error("上傳至 R2 失敗:", error);
+    logger.error("upload.failed", { ...ctx, actor, error });
     return NextResponse.json({ errorCode: "INTERNAL_ERROR" }, { status: 500 });
   }
 }

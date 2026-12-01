@@ -3,6 +3,7 @@ import { NextResponse } from "next/server";
 import { getServerSession } from "next-auth/next";
 import { authOptions } from "@/lib/auth";
 import prisma from "@/lib/prisma";
+import { logger, requestContext } from "@/lib/logger";
 import { CaseValidationError, isPublicCaseTableMissing, isStudentRightsCaseManager, parseCaseInput, toAuditSnapshot } from "@/lib/student-rights-cases";
 
 export const dynamic = "force-dynamic";
@@ -13,9 +14,13 @@ function revalidatePublicCases() {
 }
 
 export async function GET() {
+  const ctx = { method: "GET", path: "/api/admin/student-rights/cases" };
   const session = await getServerSession(authOptions);
   if (!session?.user?.email) return NextResponse.json({ errorCode: "UNAUTHORIZED" }, { status: 401 });
-  if (!isStudentRightsCaseManager(session)) return NextResponse.json({ errorCode: "FORBIDDEN" }, { status: 403 });
+  if (!isStudentRightsCaseManager(session)) {
+    logger.warn("student_rights.forbidden", { ...ctx, actor: session.user.email });
+    return NextResponse.json({ errorCode: "FORBIDDEN" }, { status: 403 });
+  }
 
   try {
     const cases = await prisma.publicCase.findMany({
@@ -25,7 +30,7 @@ export async function GET() {
     return NextResponse.json(cases);
   } catch (error) {
     if (isPublicCaseTableMissing(error)) return NextResponse.json({ errorCode: "MIGRATION_PENDING" }, { status: 503 });
-    console.error("讀取管理端學權案件失敗:", error);
+    logger.error("student_rights.cases_list_failed", { ...ctx, actor: session.user.email, error });
     return NextResponse.json({ errorCode: "INTERNAL_ERROR" }, { status: 500 });
   }
 }
@@ -33,7 +38,10 @@ export async function GET() {
 export async function POST(request: Request) {
   const session = await getServerSession(authOptions);
   if (!session?.user?.email) return NextResponse.json({ errorCode: "UNAUTHORIZED" }, { status: 401 });
-  if (!isStudentRightsCaseManager(session)) return NextResponse.json({ errorCode: "FORBIDDEN" }, { status: 403 });
+  if (!isStudentRightsCaseManager(session)) {
+    logger.warn("student_rights.forbidden", { ...requestContext(request), actor: session.user.email });
+    return NextResponse.json({ errorCode: "FORBIDDEN" }, { status: 403 });
+  }
 
   try {
     const input = parseCaseInput(await request.json());
@@ -69,7 +77,7 @@ export async function POST(request: Request) {
     return NextResponse.json(created, { status: 201 });
   } catch (error) {
     if (error instanceof CaseValidationError) return NextResponse.json({ errorCode: error.message }, { status: 400 });
-    console.error("建立公開學權案件失敗:", error);
+    logger.error("student_rights.case_create_failed", { ...requestContext(request), actor: session.user.email, error });
     return NextResponse.json({ errorCode: "INTERNAL_ERROR" }, { status: 500 });
   }
 }

@@ -3,6 +3,7 @@ import { getServerSession } from "next-auth/next";
 import { authOptions } from "../../../../lib/auth";
 import prisma from "../../../../lib/prisma";
 import { revalidatePath } from "next/cache";
+import { logger, requestContext } from "@/lib/logger";
 
 function canManageMinute(
   minute: { authorEmail: string | null },
@@ -36,6 +37,8 @@ export async function PATCH(
   request: Request,
   { params }: { params: Promise<{ id: string }> }
 ) {
+  const ctx = requestContext(request);
+  let minuteId: string | undefined;
   try {
     const session = await getServerSession(authOptions);
     if (!session?.user?.email) {
@@ -43,12 +46,14 @@ export async function PATCH(
     }
 
     const { id } = await params;
+    minuteId = id;
     const minute = await prisma.meetingMinute.findUnique({ where: { id } });
     if (!minute) {
       return NextResponse.json({ errorCode: "NOT_FOUND" }, { status: 404 });
     }
 
     if (!canManageMinute(minute, session.user)) {
+      logger.warn("minutes.forbidden", { ...ctx, actor: session.user.email, role: session.user.role, minuteId: id });
       return NextResponse.json({ errorCode: "FORBIDDEN" }, { status: 403 });
     }
 
@@ -61,12 +66,13 @@ export async function PATCH(
       where: { id },
       data: input,
     });
+    logger.info("minutes.updated", { ...ctx, actor: session.user.email, minuteId: id });
 
     revalidatePath("/data");
     revalidatePath("/minutes/upload");
     return NextResponse.json(updatedMinute);
   } catch (error) {
-    console.error("更新會議紀錄失敗:", error);
+    logger.error("minutes.update_failed", { ...ctx, minuteId, error });
     return NextResponse.json({ errorCode: "INTERNAL_ERROR" }, { status: 500 });
   }
 }
@@ -75,6 +81,8 @@ export async function DELETE(
   request: Request,
   { params }: { params: Promise<{ id: string }> }
 ) {
+  const ctx = requestContext(request);
+  let minuteId: string | undefined;
   try {
     const session = await getServerSession(authOptions);
     if (!session || !session.user || !session.user.email) {
@@ -82,21 +90,31 @@ export async function DELETE(
     }
 
     const { id } = await params;
+    minuteId = id;
     const minute = await prisma.meetingMinute.findUnique({ where: { id } });
     if (!minute) {
       return NextResponse.json({ errorCode: "NOT_FOUND" }, { status: 404 });
     }
 
     if (!canManageMinute(minute, session.user)) {
+      logger.warn("minutes.forbidden", { ...ctx, actor: session.user.email, role: session.user.role, minuteId: id });
       return NextResponse.json({ errorCode: "FORBIDDEN" }, { status: 403 });
     }
 
     await prisma.meetingMinute.delete({ where: { id } });
+    logger.info("minutes.deleted", {
+      ...ctx,
+      actor: session.user.email,
+      minuteId: id,
+      minuteTitle: minute.title,
+      minuteDate: minute.date,
+      minuteAuthor: minute.authorEmail,
+    });
     revalidatePath("/data");
     revalidatePath("/minutes/upload");
     return NextResponse.json({ success: true }, { status: 200 });
   } catch (error) {
-    console.error("刪除會議紀錄失敗:", error);
+    logger.error("minutes.delete_failed", { ...ctx, minuteId, error });
     return NextResponse.json({ errorCode: "INTERNAL_ERROR" }, { status: 500 });
   }
 }

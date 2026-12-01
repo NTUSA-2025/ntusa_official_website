@@ -3,6 +3,7 @@ import { NextResponse } from "next/server";
 import { getServerSession } from "next-auth/next";
 import { authOptions } from "@/lib/auth";
 import prisma from "@/lib/prisma";
+import { logger, requestContext } from "@/lib/logger";
 import { assertProgressVisibilityAllowed, CaseValidationError, isStudentRightsCaseManager, parseEventInput, toAuditSnapshot } from "@/lib/student-rights-cases";
 
 export const dynamic = "force-dynamic";
@@ -15,7 +16,10 @@ function revalidatePublicCases() {
 export async function PATCH(request: Request, { params }: { params: Promise<{ id: string }> }) {
   const session = await getServerSession(authOptions);
   if (!session?.user?.email) return NextResponse.json({ errorCode: "UNAUTHORIZED" }, { status: 401 });
-  if (!isStudentRightsCaseManager(session)) return NextResponse.json({ errorCode: "FORBIDDEN" }, { status: 403 });
+  if (!isStudentRightsCaseManager(session)) {
+    logger.warn("student_rights.forbidden", { ...requestContext(request), actor: session.user.email });
+    return NextResponse.json({ errorCode: "FORBIDDEN" }, { status: 403 });
+  }
 
   try {
     const input = parseEventInput(await request.json());
@@ -49,15 +53,18 @@ export async function PATCH(request: Request, { params }: { params: Promise<{ id
     return NextResponse.json(result);
   } catch (error) {
     if (error instanceof CaseValidationError) return NextResponse.json({ errorCode: error.message }, { status: 400 });
-    console.error("更新公開案件進度失敗:", error);
+    logger.error("student_rights.event_update_failed", { ...requestContext(request), actor: session.user.email, eventId: (await params).id, error });
     return NextResponse.json({ errorCode: "INTERNAL_ERROR" }, { status: 500 });
   }
 }
 
-export async function DELETE(_request: Request, { params }: { params: Promise<{ id: string }> }) {
+export async function DELETE(request: Request, { params }: { params: Promise<{ id: string }> }) {
   const session = await getServerSession(authOptions);
   if (!session?.user?.email) return NextResponse.json({ errorCode: "UNAUTHORIZED" }, { status: 401 });
-  if (!isStudentRightsCaseManager(session)) return NextResponse.json({ errorCode: "FORBIDDEN" }, { status: 403 });
+  if (!isStudentRightsCaseManager(session)) {
+    logger.warn("student_rights.forbidden", { ...requestContext(request), actor: session.user.email });
+    return NextResponse.json({ errorCode: "FORBIDDEN" }, { status: 403 });
+  }
 
   try {
     const { id } = await params;
@@ -84,7 +91,7 @@ export async function DELETE(_request: Request, { params }: { params: Promise<{ 
     return new NextResponse(null, { status: 204 });
   } catch (error) {
     if (error instanceof CaseValidationError) return NextResponse.json({ errorCode: error.message }, { status: 400 });
-    console.error("刪除公開案件進度失敗:", error);
+    logger.error("student_rights.event_delete_failed", { ...requestContext(request), actor: session.user.email, eventId: (await params).id, error });
     return NextResponse.json({ errorCode: "INTERNAL_ERROR" }, { status: 500 });
   }
 }

@@ -7,6 +7,8 @@ import { Resend } from "resend";
 import ApprovalNotificationEmail from "../../../../components/emails/ApprovalNotificationEmail";
 import ReviewRequestEmail from "../../../../components/emails/ReviewRequestEmail";
 import { hasCredentialedPostLink, sanitizePostHtml } from "@/lib/post-html";
+import { logger, requestContext } from "@/lib/logger";
+import { sendNotificationEmail } from "@/lib/notification-email";
 
 const resend = new Resend(process.env.RESEND_API_KEY);
 
@@ -20,6 +22,8 @@ export async function DELETE(
   request: Request,
   { params }: { params: Promise<{ id: string }> }
 ) {
+  const ctx = requestContext(request);
+  let postId: string | undefined;
   try {
     const session = await getServerSession(authOptions);
     if (!session || !session.user || !session.user.email) {
@@ -27,6 +31,7 @@ export async function DELETE(
     }
 
     const { id } = await params;
+    postId = id;
 
     // [修正] 先尋找文章，確認是否存在
     const post = await prisma.post.findUnique({ where: { id } });
@@ -43,14 +48,24 @@ export async function DELETE(
     const isReviewer = userRole === "admin" || userRole === "reviewer" || userDepartment === "公關部";
 
     if (!isAuthor && !isReviewer) {
+      logger.warn("posts.delete_forbidden", { ...ctx, actor: userEmail, role: userRole, postId: id });
       return NextResponse.json({ errorCode: "FORBIDDEN_DELETE" }, { status: 403 });
     }
 
     await prisma.post.delete({ where: { id } });
+    logger.info("posts.deleted", {
+      ...ctx,
+      actor: userEmail,
+      role: userRole,
+      postId: id,
+      postTitle: post.title,
+      postAuthor: post.authorEmail,
+      postStatus: post.status,
+    });
     revalidatePath("/");
     return NextResponse.json({ success: true }, { status: 200 });
   } catch (error) {
-    console.error("刪除文章失敗:", error);
+    logger.error("posts.delete_failed", { ...ctx, postId, error });
     return NextResponse.json({ errorCode: "INTERNAL_ERROR" }, { status: 500 });
   }
 }
@@ -60,6 +75,8 @@ export async function PATCH(
   request: Request,
   { params }: { params: Promise<{ id: string }> }
 ) {
+  const ctx = requestContext(request);
+  let postId: string | undefined;
   try {
     const session = await getServerSession(authOptions);
     if (!session || !session.user || !session.user.email) {
@@ -67,6 +84,7 @@ export async function PATCH(
     }
 
     const { id } = await params;
+    postId = id;
     const body = await request.json();
     const { status, rejectReason, title, content, coverImage } = body;
 
@@ -90,6 +108,7 @@ export async function PATCH(
     // 1. 審核邏輯 (變更狀態)
     if (status && !title) {
       if (!canAudit) {
+        logger.warn("posts.review_forbidden", { ...ctx, actor: userEmail, role: userRole, postId: id });
         return NextResponse.json({ errorCode: "FORBIDDEN_REVIEW" }, { status: 403 });
       }
 
@@ -111,23 +130,28 @@ export async function PATCH(
         },
       });
 
+      logger.info("posts.reviewed", {
+        ...ctx,
+        actor: userEmail,
+        role: userRole,
+        postId: id,
+        fromStatus: post.status,
+        toStatus: status,
+      });
+
       // 寄送審核結果通知信給作者
       if (status === "APPROVED" || status === "REJECTED") {
-        try {
-          const actionName = status === "APPROVED" ? "核准" : "退回";
-          await resend.emails.send({
-            from: "NTUSA Website<noreply@notify.ntusa.ntu.edu.tw>",
-            to: [post.authorEmail], 
-            subject: `【文章審核通知】您的文章已${actionName}`,
-            react: ApprovalNotificationEmail({
-              postTitle: post.title,
-              status: status as "APPROVED" | "REJECTED",
-              rejectReason: status === "REJECTED" ? rejectReason : null
-            }) as React.ReactElement,
-          });
-        } catch (emailError) {
-          console.error("發送審核通知信失敗:", emailError);
-        }
+        const actionName = status === "APPROVED" ? "核准" : "退回";
+        await sendNotificationEmail(resend, {
+          from: "NTUSA Website<noreply@notify.ntusa.ntu.edu.tw>",
+          to: [post.authorEmail],
+          subject: `【文章審核通知】您的文章已${actionName}`,
+          react: ApprovalNotificationEmail({
+            postTitle: post.title,
+            status: status as "APPROVED" | "REJECTED",
+            rejectReason: status === "REJECTED" ? rejectReason : null
+          }) as React.ReactElement,
+        }, { ...ctx, notification: "post_review_result", postId: id, toStatus: status });
       }
 
       revalidatePath("/");
@@ -137,6 +161,7 @@ export async function PATCH(
     // 2. 編輯邏輯 (變更內容)
     if (title || content) {
       if (!isAuthor && !isDeptMember && !isReviewer) {
+        logger.warn("posts.update_forbidden", { ...ctx, actor: userEmail, role: userRole, postId: id });
         return NextResponse.json({ errorCode: "FORBIDDEN_UPDATE" }, { status: 403 });
       }
       if (content !== undefined && typeof content !== "string") {
@@ -165,24 +190,28 @@ export async function PATCH(
         },
       });
 
+      logger.info("posts.updated", {
+        ...ctx,
+        actor: userEmail,
+        role: userRole,
+        postId: id,
+        fromStatus: post.status,
+        toStatus: finalStatus,
+      });
+
       // 3. 寄送「文章已修改並重新送審」通知信給公關部 (僅當狀態為 PENDING 時)
       if (finalStatus === "PENDING") {
-        try {
-          await resend.emails.send({
-            from: "NTUSA Website<noreply@notify.ntusa.ntu.edu.tw>",
-            to: PR_EMAILS,
-            subject: `【更新通知】文章已修改並重新送審：「${updatedPost.title}」`,
-            react: ReviewRequestEmail({
-              postTitle: updatedPost.title,
-              authorEmail: userEmail,
-              authorName: session.user.name || undefined,
-              department: session.user.department || undefined,
-            }) as React.ReactElement,
-          });
-          console.log("成功發送文章修改通知信給公關部");
-        } catch (emailError) {
-          console.error("發送文章修改通知信失敗:", emailError);
-        }
+        await sendNotificationEmail(resend, {
+          from: "NTUSA Website<noreply@notify.ntusa.ntu.edu.tw>",
+          to: PR_EMAILS,
+          subject: `【更新通知】文章已修改並重新送審：「${updatedPost.title}」`,
+          react: ReviewRequestEmail({
+            postTitle: updatedPost.title,
+            authorEmail: userEmail,
+            authorName: session.user.name || undefined,
+            department: session.user.department || undefined,
+          }) as React.ReactElement,
+        }, { ...ctx, notification: "post_resubmitted", postId: id });
       }
 
       revalidatePath("/");
@@ -191,7 +220,7 @@ export async function PATCH(
 
     return NextResponse.json({ errorCode: "BAD_REQUEST" }, { status: 400 });
   } catch (error) {
-    console.error("更新文章狀態失敗:", error);
+    logger.error("posts.update_failed", { ...ctx, postId, error });
     return NextResponse.json({ errorCode: "INTERNAL_ERROR" }, { status: 500 });
   }
 }
