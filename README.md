@@ -5,7 +5,7 @@
 ## 功能概覽
 
 - 首頁顯示已通過審核的文章
-- `/merchants` 顯示公關部 Google Sheet 中已上架的特約商家與優惠，支援中英文、搜尋及商家詳情
+- `/merchants` 顯示公關部 Google Sheet 中已上架的特約商家與優惠，支援中英文、搜尋、地圖檢視及商家詳情
 - 使用 Google OAuth 登入，且僅允許 `@ntusa.ntu.edu.tw` 帳號
 - 依 Google Workspace 群組決定使用者角色與部門
 - 提供文章編輯器、送審、退回、核准、重新送審流程
@@ -127,6 +127,12 @@ npm run dev
 
 在 Google Cloud 啟用 Sheets API，建立不具網域全面委派權限的特約商家專用服務帳號，將**不含內部聯絡與合約資料**的網站專用試算表以「檢視者」分享給 `MERCHANTS_SERVICE_ACCOUNT_EMAIL`，並在網站執行環境設定 `MERCHANTS_SHEET_ID`、`MERCHANTS_SERVICE_ACCOUNT_EMAIL` 與 `MERCHANTS_PRIVATE_KEY`。讀取使用此服務帳號本身的唯讀身分，不透過管理員代理，也不共用 Admin SDK 的憑證。Sheet 無需發佈至網路；金鑰只放伺服器環境變數，不能放進 `NEXT_PUBLIC_` 變數或 Git。staging 與正式環境都需設定；沒有設定時網站顯示錯誤與重試，不會使用示範資料。CI 建置不會請求 Google Sheet。
 
+#### 地圖座標
+
+`/merchants?view=map` 會把有座標的商家標在地圖上（底圖為內政部國土測繪中心臺灣通用電子地圖）。座標來自 `優惠店家` 分頁的選填欄位 `latitude`、`longitude`（第 1 列欄名、第 2 列填「緯度」「經度」，欄位位置不限）；未填或格式不正確的商家仍會出現在清單，地圖頁註明「位置待確認」。
+
+執行 `npm run merchants:coords` 可從各商家的 `gmaps_link` 找出建議座標。工具只讀取試算表、不會寫入，請在 Google Maps 確認位置後再手動貼回。電腦版 Google Maps 分享的連結含有店家圖釘座標，可以自動取得；手機分享的連結（網址結尾 `?g_st=ic`）沒有座標，工具會列出地址，請用電腦開 Google Maps，在店家圖釘上按右鍵複製座標。新增店家時建議用電腦版分享連結。
+
 目前匯出範本有兩處要在 Google Sheet 修正：`優惠店家` 的 Google Maps 網址驗證誤套到 B～D 欄，應只套 B 欄；`優惠內容` 的店家流水號公式固定指向第一家店，新增其他店家優惠時應改用可選店家 ID。建議後續增加獨立 `offer_id` 方便穩定維護。第一版沒有地區、優惠類型與互動地圖，這些資料欄位及功能可在後續加入。
 
 ### 文章生命週期
@@ -154,6 +160,7 @@ npm run test
 npm run test:e2e
 npm run build
 npm run verify:release
+npm run merchants:coords   # 從 Google Maps 連結找特約商家座標（唯讀）
 ```
 
 ## 部署

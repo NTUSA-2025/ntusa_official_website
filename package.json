@@ -13,6 +13,7 @@
     "verify:release": "npm run build -- --webpack && npm test && playwright test && npm run lint",
     "db:migrate": "prisma migrate deploy",
     "db:seed-public-cases": "node scripts/seed-public-cases.mjs",
+    "merchants:coords": "node --env-file-if-exists=.env scripts/merchant-coords.mjs",
     "deploy:staging": "./scripts/deploy-staging.sh",
     "prepare": "husky || true"
   },
