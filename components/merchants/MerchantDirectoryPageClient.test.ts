@@ -37,6 +37,7 @@ const sampleListings: MerchantListing[] = [
     name: { zh: "花甲書店", en: "Flower Armor Books" },
     category: { zh: "書店", en: "Books" },
     mapsUrl: "https://maps.app.goo.gl/example",
+    location: null,
     offers: [
       {
         id: "1:3",
@@ -61,6 +62,7 @@ const sampleListings: MerchantListing[] = [
     name: { zh: "臺大咖啡", en: null },
     category: { zh: "書店", en: "Books" },
     mapsUrl: null,
+    location: null,
     offers: [
       {
         id: "2:3",

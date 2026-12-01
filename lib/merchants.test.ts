@@ -1,5 +1,5 @@
 import { describe, expect, it, vi } from "vitest";
-import { displayText, parseMerchantDirectory, parseSheetDate, searchMerchants, todayInTaipei, type MerchantSheetRows } from "./merchants";
+import { displayText, parseCoordinatePair, parseLocation, parseMerchantDirectory, parseSheetDate, searchMerchants, todayInTaipei, type MerchantSheetRows } from "./merchants";
 
 function sampleRows(): MerchantSheetRows {
   return {
@@ -28,6 +28,47 @@ function sampleRows(): MerchantSheetRows {
 }
 
 describe("merchant sheet conversion", () => {
+  it("reads optional latitude/longitude columns and leaves merchants without them off the map", () => {
+    const rows = sampleRows();
+    expect(parseMerchantDirectory(rows, "2026-11-20")[0].location).toBeNull();
+
+    rows.merchants[0].push("latitude", "longitude");
+    rows.merchants[1].push("緯度", "經度");
+    rows.merchants[2].push(25.0170553, "121.5323589");
+    expect(parseMerchantDirectory(rows, "2026-11-20")[0].location).toEqual({ lat: 25.0170553, lng: 121.5323589 });
+  });
+
+  it("prefers the one-cell coordinates column copied from Google Maps", () => {
+    const rows = sampleRows();
+    rows.merchants[0].push("coordinates", "latitude", "longitude");
+    rows.merchants[1].push("座標", "緯度", "經度");
+    rows.merchants[2].push("25.0170553, 121.5323589", 1, 1);
+    expect(parseMerchantDirectory(rows, "2026-11-20")[0].location).toEqual({ lat: 25.0170553, lng: 121.5323589 });
+
+    rows.merchants[2][6] = "";
+    expect(parseMerchantDirectory(rows, "2026-11-20")[0].location).toEqual({ lat: 1, lng: 1 });
+  });
+
+  it("parses one-cell coordinate pairs, including full-width commas", () => {
+    expect(parseCoordinatePair("25.0170553, 121.5323589")).toEqual({ lat: 25.0170553, lng: 121.5323589 });
+    expect(parseCoordinatePair("25.0170553，121.5323589")).toEqual({ lat: 25.0170553, lng: 121.5323589 });
+    expect(parseCoordinatePair("25.0170553")).toBeNull();
+    expect(parseCoordinatePair("北緯25度, 東經121度")).toBeNull();
+    expect(parseCoordinatePair(null)).toBeNull();
+  });
+
+  it("rejects blank, non-numeric, out-of-range, and 0,0 coordinates", () => {
+    expect(parseLocation(25.01, 121.53)).toEqual({ lat: 25.01, lng: 121.53 });
+    expect(parseLocation(" 25.01 ", "-121.5")).toEqual({ lat: 25.01, lng: -121.5 });
+    expect(parseLocation("", 121.53)).toBeNull();
+    expect(parseLocation(undefined, undefined)).toBeNull();
+    expect(parseLocation("25.01, 121.53", 121.53)).toBeNull();
+    expect(parseLocation(91, 121.53)).toBeNull();
+    expect(parseLocation(25.01, 181)).toBeNull();
+    expect(parseLocation(0, 0)).toBeNull();
+    expect(parseLocation(Number.NaN, 121.53)).toBeNull();
+  });
+
   it("joins by merchant ID, excludes unpublished and expired rows, and maps English values", () => {
     const listings = parseMerchantDirectory(sampleRows(), "2026-11-20");
     expect(listings).toHaveLength(1);

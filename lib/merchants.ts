@@ -14,11 +14,18 @@ export interface MerchantOffer {
   dueDate: string | null;
 }
 
+export interface LatLng {
+  lat: number;
+  lng: number;
+}
+
 export interface MerchantListing {
   id: string;
   name: LocalizedText;
   category: LocalizedText | null;
   mapsUrl: string | null;
+  /** From the sheet (coordinates, or latitude/longitude) or the maps link; null keeps the merchant off the map. */
+  location: LatLng | null;
   offers: MerchantOffer[];
 }
 
@@ -87,6 +94,30 @@ function safeMapsUrl(value: unknown): string | null {
   }
 }
 
+function coordinate(value: unknown): number | null {
+  if (typeof value === "number") return Number.isFinite(value) ? value : null;
+  const text = cellText(value);
+  if (!/^-?\d+(\.\d+)?$/.test(text)) return null;
+  return Number(text);
+}
+
+/** Coordinates are supplied by the PR department; invalid or missing values are never guessed. */
+export function parseLocation(latitude: unknown, longitude: unknown): LatLng | null {
+  const lat = coordinate(latitude);
+  const lng = coordinate(longitude);
+  if (lat === null || lng === null) return null;
+  if (lat < -90 || lat > 90 || lng < -180 || lng > 180) return null;
+  // 0,0 is almost always a blank cell coerced to a number, not a real place.
+  if (lat === 0 && lng === 0) return null;
+  return { lat, lng };
+}
+
+/** One-cell form copied from Google Maps (right-click a pin): 「25.0170553, 121.5323589」. */
+export function parseCoordinatePair(value: unknown): LatLng | null {
+  const parts = cellText(value).normalize("NFKC").split(",").map((part) => part.trim());
+  return parts.length === 2 ? parseLocation(parts[0], parts[1]) : null;
+}
+
 function records(rows: unknown[][], required: string[], sheetName: string): Record<string, unknown>[] {
   const header = rows[0]?.map(cellText) ?? [];
   for (const name of required) {
@@ -135,6 +166,8 @@ export function parseMerchantDirectory(rows: MerchantSheetRows, today = todayInT
       name,
       category: category ? categoryNames.get(category) ?? { zh: category, en: null } : null,
       mapsUrl: safeMapsUrl(row.gmaps_link),
+      // Sheet coordinates win; a blank cell falls back to the Google Maps link (lib/merchant-locations.ts).
+      location: parseCoordinatePair(row.coordinates) ?? parseLocation(row.latitude, row.longitude),
       offers: [],
     });
   });

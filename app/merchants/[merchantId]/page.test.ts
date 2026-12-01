@@ -25,6 +25,7 @@ const sampleListings: MerchantListing[] = [
     name: { zh: "花甲書店", en: "Flower Armor Books" },
     category: { zh: "書店", en: "Books" },
     mapsUrl: "https://maps.app.goo.gl/example",
+    location: null,
     offers: [
       {
         id: "1:3",
@@ -49,6 +50,7 @@ const sampleListings: MerchantListing[] = [
     name: { zh: "無地圖店家", en: null },
     category: null,
     mapsUrl: null,
+    location: null,
     offers: [
       {
         id: "2:3",
@@ -133,6 +135,21 @@ describe("MerchantPage", () => {
     expect(enMarkup).toContain("December 31, 2026");
     expect(enMarkup).toContain("文具優惠");
     expect(enMarkup).toContain(en.merchants.pending);
+  });
+
+  it("links back to the map when opened from the map view", async () => {
+    vi.mocked(getMerchantDirectory).mockResolvedValue(sampleListings);
+
+    const fromMap = renderToStaticMarkup(await MerchantPage({
+      params: Promise.resolve({ merchantId: "1" }),
+      searchParams: Promise.resolve({ from: "map" }),
+    }));
+    expect(fromMap).toContain('href="/merchants?view=map"');
+    expect(fromMap).toContain(zh.merchants.backToMap);
+
+    const fromList = renderToStaticMarkup(await MerchantPage({ params: Promise.resolve({ merchantId: "1" }) }));
+    expect(fromList).not.toContain(zh.merchants.backToMap);
+    expect(fromList).toContain(zh.merchants.backToList);
   });
 
   it("renders locationPending when mapsUrl is null", async () => {

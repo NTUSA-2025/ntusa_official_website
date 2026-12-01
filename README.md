@@ -5,7 +5,7 @@
 ## 功能概覽
 
 - 首頁顯示已通過審核的文章
-- `/merchants` 顯示公關部 Google Sheet 中已上架的特約商家與優惠，支援中英文、搜尋及商家詳情
+- `/merchants` 顯示公關部 Google Sheet 中已上架的特約商家與優惠，支援中英文、搜尋、地圖檢視及商家詳情
 - 使用 Google OAuth 登入，且僅允許 `@ntusa.ntu.edu.tw` 帳號
 - 依 Google Workspace 群組決定使用者角色與部門
 - 提供文章編輯器、送審、退回、核准、重新送審流程
@@ -127,7 +127,21 @@ npm run dev
 
 在 Google Cloud 啟用 Sheets API，建立不具網域全面委派權限的特約商家專用服務帳號，將**不含內部聯絡與合約資料**的網站專用試算表以「檢視者」分享給 `MERCHANTS_SERVICE_ACCOUNT_EMAIL`，並在網站執行環境設定 `MERCHANTS_SHEET_ID`、`MERCHANTS_SERVICE_ACCOUNT_EMAIL` 與 `MERCHANTS_PRIVATE_KEY`。讀取使用此服務帳號本身的唯讀身分，不透過管理員代理，也不共用 Admin SDK 的憑證。Sheet 無需發佈至網路；金鑰只放伺服器環境變數，不能放進 `NEXT_PUBLIC_` 變數或 Git。staging 與正式環境都需設定；沒有設定時網站顯示錯誤與重試，不會使用示範資料。CI 建置不會請求 Google Sheet。
 
-目前匯出範本有兩處要在 Google Sheet 修正：`優惠店家` 的 Google Maps 網址驗證誤套到 B～D 欄，應只套 B 欄；`優惠內容` 的店家流水號公式固定指向第一家店，新增其他店家優惠時應改用可選店家 ID。建議後續增加獨立 `offer_id` 方便穩定維護。第一版沒有地區、優惠類型與互動地圖，這些資料欄位及功能可在後續加入。
+#### 地圖座標
+
+`/merchants?view=map` 會把找得到位置的商家標在地圖上（底圖為內政部國土測繪中心臺灣通用電子地圖）。網站依下列順序決定每家店的位置，公關部通常不需要另外填座標：
+
+1. `優惠店家` 分頁的選填欄位 `coordinates`（第 1 列欄名、第 2 列填「座標」），格式為 Google Maps 圖釘按右鍵複製的 `25.0170553, 121.5323589`。也接受分開的 `latitude`、`longitude` 欄。有填就以試算表為準，可用來修正自動定位錯誤的店家。
+2. 電腦版 Google Maps 分享的 `gmaps_link`：連結內含店家圖釘座標。
+3. 手機分享的 `gmaps_link`（網址結尾 `?g_st=ic`）：連結內含地址，網站以臺北市、新北市政府開放的門牌位置資料比對出座標（`lib/taiwan-address.mjs`、`lib/address-lookup.mjs`）。
+
+都找不到時，商家仍會出現在清單，地圖頁註明「位置待確認」。由連結取得的位置會快取一天。
+
+門牌資料存在資料表 `AddressPoint`（臺北市約 24.5 萬筆、新北市約 41.3 萬筆一樓門牌，約 100 MB），由 `npm run geo:import` 從[臺北市](https://data.gov.tw/dataset/155472)與[新北市](https://data.gov.tw/dataset/168887)門牌位置數值資料下載、將 TWD97 座標換算為經緯度後匯入；每個城市在單一交易內替換，資料筆數異常時不會覆蓋舊資料。staging 與正式環境部署時會執行 `npm run geo:import -- --if-stale`，只在超過 30 天未匯入時重新匯入，匯入失敗不會中斷部署。
+
+執行 `npm run merchants:coords` 可查看每家店在地圖上會使用的位置與來源（試算表、連結圖釘、門牌比對或待確認）；比對門牌需要 `DATABASE_URL`。工具只讀取試算表與資料庫，不會寫入。
+
+目前匯出範本有兩處要在 Google Sheet 修正：`優惠店家` 的 Google Maps 網址驗證誤套到 B～D 欄，應只套 B 欄；`優惠內容` 的店家流水號公式固定指向第一家店，新增其他店家優惠時應改用可選店家 ID。建議後續增加獨立 `offer_id` 方便穩定維護。第一版沒有地區與優惠類型篩選，這些資料欄位及功能可在後續加入。
 
 ### 文章生命週期
 
@@ -154,6 +168,8 @@ npm run test
 npm run test:e2e
 npm run build
 npm run verify:release
+npm run merchants:coords   # 檢查特約商家在地圖上的位置與來源（唯讀）
+npm run geo:import         # 匯入臺北市、新北市門牌座標（加 -- --if-stale 只在超過 30 天時匯入）
 ```
 
 ## 部署

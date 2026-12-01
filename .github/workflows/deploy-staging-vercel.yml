@@ -73,6 +73,15 @@ jobs:
         env:
           DATABASE_URL: ${{ secrets.STAGING_DATABASE_URL }}
 
+      # Taipei / New Taipei address points for the merchant map. Only re-imports cities older than
+      # 30 days; a failure keeps the previous data (merchants without a match show "location pending").
+      - name: Import address points for the merchant map
+        continue-on-error: true
+        timeout-minutes: 10
+        run: npm run geo:import -- --if-stale
+        env:
+          DATABASE_URL: ${{ secrets.STAGING_DATABASE_URL }}
+
       - name: Update stable staging alias
         run: >-
           npx --yes vercel@${VERCEL_CLI_VERSION} alias set
