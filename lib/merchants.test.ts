@@ -61,12 +61,73 @@ describe("merchant sheet conversion", () => {
     expect(listing.mapsUrl).toBeNull();
     expect(listing.offers[1].dueDate).toBeNull();
     expect(parseSheetDate("2026-02-30")).toBeUndefined();
+    expect(parseSheetDate("not-a-date")).toBeUndefined();
+    expect(parseSheetDate(0)).toBeUndefined();
+    expect(parseSheetDate(46387.5)).toBeUndefined();
+    expect(parseSheetDate("")).toBeNull();
+
+    for (const validUrl of [
+      "https://maps.google.com/?q=NTU",
+      "https://www.google.com/maps/place/NTU",
+    ]) {
+      const validRows = sampleRows();
+      validRows.merchants[2][1] = validUrl;
+      expect(parseMerchantDirectory(validRows, "2026-11-20")[0].mapsUrl).toBe(validUrl);
+    }
+
+    for (const invalidUrl of [
+      "http://maps.app.goo.gl/example",
+      "https://www.google.com/search?q=NTU",
+    ]) {
+      const invalidRows = sampleRows();
+      invalidRows.merchants[2][1] = invalidUrl;
+      expect(parseMerchantDirectory(invalidRows, "2026-11-20")[0].mapsUrl).toBeNull();
+    }
   });
 
-  it("searches Chinese and English content with a category filter", () => {
-    const listings = parseMerchantDirectory(sampleRows(), "2026-11-20");
+  it("supports string publish statuses, dueDate equal to today, fallback labels, and excludes merchants with no active offers", () => {
+    const rows = sampleRows();
+    rows.merchants.push(
+      [3, "", "臺大咖啡", "NTU Cafe", "自訂分類", "TRUE"],
+      [4, "", "全部過期店家", "", "餐飲", "已上架"],
+    );
+    rows.offers.push(
+      [3, "當日到期優惠", "", "今日仍可用", "", "教職員", "", "", "2026-11-20", "已上架"],
+      [4, "昨日已過期", "", "不可用", "", "學生", "", "", "2026-11-19", "TRUE"],
+    );
+
+    const listings = parseMerchantDirectory(rows, "2026-11-20");
+    expect(listings.map((item) => item.id)).toEqual(["1", "3"]);
+    expect(listings[1].category).toEqual({ zh: "自訂分類", en: null });
+    expect(listings[1].offers[0].eligibility).toEqual({ zh: "教職員", en: null });
+    expect(listings[1].offers[0].dueDate).toBe("2026-11-20");
+  });
+
+  it("validates required headers across all sheets", () => {
+    const missingEligibility = sampleRows();
+    missingEligibility.eligibilities[0] = ["wrong", "eligibility_en"];
+    expect(() => parseMerchantDirectory(missingEligibility)).toThrow("適用對象");
+
+    const missingMerchant = sampleRows();
+    missingMerchant.merchants[0] = ["mer_id", "gmaps_link", "name"];
+    expect(() => parseMerchantDirectory(missingMerchant)).toThrow("優惠店家");
+
+    const missingOffer = sampleRows();
+    missingOffer.offers[0] = ["mer_id", "title"];
+    expect(() => parseMerchantDirectory(missingOffer)).toThrow("優惠內容");
+  });
+
+  it("searches Chinese and English content with 台/臺, NFKC, multi-term, and category filtering", () => {
+    const rows = sampleRows();
+    rows.merchants.push([3, "", "臺大咖啡", "NTU Cafe", "飲品", "已上架"]);
+    rows.offers.push([3, "台大限定買一送一", "BOGO", "憑證享優惠", "", "學生", "", "", null, true]);
+    const listings = parseMerchantDirectory(rows, "2026-11-20");
+
     expect(searchMerchants(listings, "15% MEALS", "餐飲")).toHaveLength(1);
-    expect(searchMerchants(listings, "台", "餐飲")).toHaveLength(0);
+    expect(searchMerchants(listings, "１５％　ｍｅａｌｓ", "餐飲")).toHaveLength(1);
+    expect(searchMerchants(listings, "台大 買一送一", null).map((item) => item.id)).toEqual(["3"]);
+    expect(searchMerchants(listings, "臺大", "飲品").map((item) => item.id)).toEqual(["3"]);
+    expect(searchMerchants(listings, "花甲 學生證", "餐飲").map((item) => item.id)).toEqual(["1"]);
     expect(searchMerchants(listings, "books", "書店")).toHaveLength(0);
   });
 
