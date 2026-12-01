@@ -252,7 +252,7 @@ test.describe("LocaleSwitcher E2E", () => {
     );
   });
 
-  test("5. /campus-tools honors NEXT_LOCALE=en cookie", async ({
+  test("5. /about honors NEXT_LOCALE=en cookie and /campus-tools returns 404", async ({
     page,
     context,
   }) => {
@@ -264,14 +264,19 @@ test.describe("LocaleSwitcher E2E", () => {
         path: "/",
       },
     ]);
-    await page.goto(`${BASE}/campus-tools`, { waitUntil: "networkidle" });
+    await page.goto(`${BASE}/about`, { waitUntil: "networkidle" });
 
     const h1 = page.locator("h1").first();
-    await expect(h1, "campus-tools h1 in English").toContainText(
-      "Campus Tools Built by Students"
+    await expect(h1, "about h1 in English").toContainText("About");
+    await expect(h1, "about h1 should NOT be Chinese").not.toContainText(
+      "關於我們"
     );
-    await expect(h1, "campus-tools h1 should NOT be Chinese").not.toContainText(
-      "學生打造的校園工具"
+
+    const campusToolsRes = await page.goto(`${BASE}/campus-tools`, {
+      waitUntil: "networkidle",
+    });
+    expect(campusToolsRes?.status(), "/campus-tools should return 404").toBe(
+      404
     );
   });
 
