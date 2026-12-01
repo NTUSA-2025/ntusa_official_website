@@ -104,7 +104,9 @@ export default function MerchantMap({
     });
     L.control.zoom({ zoomInTitle: zoomTitles.current.zoomIn, zoomOutTitle: zoomTitles.current.zoomOut }).addTo(map);
     map.attributionControl.setPrefix('<a href="https://leafletjs.com" target="_blank" rel="noopener noreferrer">Leaflet</a>');
-    L.tileLayer(MAP_TILE_URL, { attribution: MAP_ATTRIBUTION, maxZoom: MAP_MAX_ZOOM })
+    // The site sends COEP: require-corp. NLSC tiles have no CORP header but do allow CORS (`*`),
+    // so they must be requested in CORS mode or the browser blocks every tile.
+    L.tileLayer(MAP_TILE_URL, { attribution: MAP_ATTRIBUTION, maxZoom: MAP_MAX_ZOOM, crossOrigin: true })
       .on("tileerror", () => setTilesFailed(true))
       .addTo(map);
 
