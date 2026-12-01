@@ -237,3 +237,124 @@ describe("/api/posts/[id]", () => {
     });
   });
 });
+
+describe("/api/posts/[id] logging", () => {
+  type Entry = Record<string, unknown> & { event: string; level: string };
+  let entries: Entry[];
+
+  function capture() {
+    entries = [];
+    const record = (line: unknown) => {
+      try {
+        entries.push(JSON.parse(String(line)));
+      } catch {
+        // ignore non-JSON output
+      }
+    };
+    vi.spyOn(console, "info").mockImplementation(record);
+    vi.spyOn(console, "warn").mockImplementation(record);
+    vi.spyOn(console, "error").mockImplementation(record);
+  }
+
+  const find = (event: string) => entries.find((entry) => entry.event === event);
+  const reviewer = { user: { email: "reviewer@ntusa.ntu.edu.tw", role: "reviewer", department: "公關部" } };
+  const request = (method: string, body?: unknown) => new Request("http://localhost/api/posts/post-1", {
+    method,
+    headers: { "x-vercel-id": "hnd1::req-1", cookie: "next-auth.session-token=secret" },
+    body: body === undefined ? undefined : JSON.stringify(body),
+  });
+
+  beforeEach(() => {
+    vi.clearAllMocks();
+    vi.restoreAllMocks();
+    capture();
+    sendEmail.mockResolvedValue({ data: { id: "em_1" }, error: null, headers: null });
+    vi.mocked(prisma.post.findUnique).mockResolvedValue(existingPost as never);
+    vi.mocked(prisma.post.update).mockResolvedValue(existingPost as never);
+    vi.mocked(prisma.post.delete).mockResolvedValue(existingPost as never);
+  });
+
+  it("logs email.send_failed when Resend returns an error without throwing", async () => {
+    vi.mocked(getServerSession).mockResolvedValue(reviewer as never);
+    sendEmail.mockResolvedValueOnce({
+      data: null,
+      error: { name: "invalid_api_key", message: "API key is invalid", statusCode: 403 },
+      headers: null,
+    });
+
+    const response = await PATCH(request("PATCH", { status: "APPROVED" }), params);
+
+    expect(response.status).toBe(200);
+    expect(find("email.sent")).toBeUndefined();
+    expect(find("email.send_failed")).toMatchObject({
+      level: "error",
+      requestId: "hnd1::req-1",
+      notification: "post_review_result",
+      postId: "post-1",
+      error: { name: "invalid_api_key", code: 403 },
+    });
+  });
+
+  it("records review audit events with actor, transition and request id", async () => {
+    vi.mocked(getServerSession).mockResolvedValue(reviewer as never);
+
+    await PATCH(request("PATCH", { status: "APPROVED" }), params);
+
+    expect(find("posts.reviewed")).toMatchObject({
+      level: "info",
+      requestId: "hnd1::req-1",
+      method: "PATCH",
+      path: "/api/posts/post-1",
+      actor: "reviewer@ntusa.ntu.edu.tw",
+      postId: "post-1",
+      fromStatus: "REJECTED",
+      toStatus: "APPROVED",
+    });
+    expect(find("email.sent")).toMatchObject({ emailId: "em_1", notification: "post_review_result" });
+  });
+
+  it("records deletions with the deleted post's identity", async () => {
+    vi.mocked(getServerSession).mockResolvedValue(reviewer as never);
+
+    await DELETE(request("DELETE"), params);
+
+    expect(find("posts.deleted")).toMatchObject({
+      actor: "reviewer@ntusa.ntu.edu.tw",
+      postId: "post-1",
+      postTitle: "Original Post",
+      postAuthor: "Author@ntusa.ntu.edu.tw",
+      postStatus: "REJECTED",
+    });
+  });
+
+  it("logs forbidden attempts as warnings", async () => {
+    vi.mocked(getServerSession).mockResolvedValue({
+      user: { email: "outsider@ntusa.ntu.edu.tw", role: "editor", department: "財務部" },
+    } as never);
+
+    await DELETE(request("DELETE"), params);
+
+    expect(find("posts.delete_forbidden")).toMatchObject({
+      level: "warn",
+      actor: "outsider@ntusa.ntu.edu.tw",
+      role: "editor",
+      postId: "post-1",
+    });
+  });
+
+  it("logs unexpected failures with request id and post id but no cookies", async () => {
+    vi.mocked(getServerSession).mockResolvedValue(reviewer as never);
+    vi.mocked(prisma.post.update).mockRejectedValueOnce(Object.assign(new Error("db down"), { code: "P1001" }));
+
+    const response = await PATCH(request("PATCH", { status: "APPROVED" }), params);
+
+    expect(response.status).toBe(500);
+    expect(find("posts.update_failed")).toMatchObject({
+      level: "error",
+      requestId: "hnd1::req-1",
+      postId: "post-1",
+      error: { message: "db down", code: "P1001" },
+    });
+    expect(JSON.stringify(entries)).not.toContain("secret");
+  });
+});
