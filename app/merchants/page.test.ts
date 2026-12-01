@@ -57,7 +57,7 @@ describe("MerchantsPage", () => {
   it("renders the directory client with fetched merchant listings", async () => {
     vi.mocked(getMerchantDirectory).mockResolvedValueOnce(sampleListings);
 
-    const element = await MerchantsPage();
+    const element = await MerchantsPage({});
     const markup = renderToStaticMarkup(
       createElement(Provider, { locale: "zh-TW", messages: zh, timeZone: "Asia/Taipei" }, element),
     );
@@ -89,7 +89,7 @@ describe("MerchantsPage", () => {
     const errorSpy = vi.spyOn(console, "error").mockImplementation(() => {});
 
     try {
-      const element = await MerchantsPage();
+      const element = await MerchantsPage({});
       const markup = renderToStaticMarkup(
         createElement(Provider, { locale: "zh-TW", messages: zh, timeZone: "Asia/Taipei" }, element),
       );

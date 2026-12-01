@@ -14,7 +14,7 @@ export async function generateMetadata(): Promise<Metadata> {
 
 type SearchParams = Promise<Record<string, string | string[] | undefined>>;
 
-export default async function MerchantsPage({ searchParams }: { searchParams?: SearchParams } = {}) {
+export default async function MerchantsPage({ searchParams }: { searchParams?: SearchParams }) {
   await connection();
   const view = (await searchParams)?.view === "map" ? "map" : "list";
   let listings: MerchantListing[];
