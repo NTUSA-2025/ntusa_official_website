@@ -2,6 +2,7 @@ import { NextAuthOptions } from "next-auth";
 import GoogleProvider from "next-auth/providers/google";
 import { getUserGroups } from "./google-admin";
 import { logger } from "./logger";
+import { recordLoginEvent } from "./login-audit";
 
 const PR_DEPT_GROUP_EMAIL = "pr-dept@ntusa.ntu.edu.tw";
 const PRESIDENT_GROUP_EMAIL = "president@ntusa.ntu.edu.tw";
@@ -117,6 +118,20 @@ const DEPARTMENT_GROUPS: Record<string, DepartmentGroupConfig> = {
 
 export const authOptions: NextAuthOptions = {
   secret: process.env.NEXTAUTH_SECRET,
+  // NextAuth's own errors (OAuth callback failures, JWT decode errors…). Only the code
+  // and message are logged; metadata can contain provider responses or tokens.
+  logger: {
+    error(code, metadata) {
+      const message = metadata instanceof Error ? metadata.message
+        : metadata && typeof metadata === "object" && "error" in metadata && metadata.error instanceof Error ? metadata.error.message
+        : undefined;
+      logger.error("auth.nextauth_error", { code, message });
+    },
+    warn(code) {
+      logger.warn("auth.nextauth_warning", { code });
+    },
+    debug() {},
+  },
   providers: [
     GoogleProvider({
       clientId: process.env.GOOGLE_CLIENT_ID as string,
@@ -143,13 +158,18 @@ export const authOptions: NextAuthOptions = {
     async signIn({ user }) {
       const isAllowedToSignIn = user.email?.endsWith("@ntusa.ntu.edu.tw");
       if (!isAllowedToSignIn) {
-        logger.warn("auth.sign_in_denied", { emailDomain: user.email?.split("@")[1] ?? null });
+        await recordLoginEvent({
+          result: "DENIED",
+          email: user.email,
+          reason: user.email ? "EMAIL_DOMAIN_NOT_ALLOWED" : "MISSING_EMAIL",
+        });
       }
       return !!isAllowedToSignIn;
     },
     async jwt({ token, user, account }) {
       if (account && user && user.email) {
         const userEmail = user.email.toLowerCase().trim();
+        let roleFallback = false;
         try {
           const groups = await getUserGroups(userEmail);
           let role: UserRole = "editor";
@@ -198,8 +218,8 @@ export const authOptions: NextAuthOptions = {
 
           token.role = role;
           token.department = department;
-          logger.info("auth.signed_in", { actor: userEmail, role, department, groupCount: groups.length });
         } catch (error) {
+          roleFallback = true;
           token.role = isReviewerUser(userEmail) ? "reviewer" : "editor";
           token.department = userEmail === PRESIDENT_GROUP_EMAIL ? "會本部" : "一般部門";
           logger.error("auth.role_resolution_failed", {
@@ -209,6 +229,13 @@ export const authOptions: NextAuthOptions = {
             error,
           });
         }
+        await recordLoginEvent({
+          result: "SUCCESS",
+          email: userEmail,
+          role: token.role,
+          department: token.department,
+          reason: roleFallback ? "ROLE_FALLBACK" : undefined,
+        });
       }
       return token;
     },

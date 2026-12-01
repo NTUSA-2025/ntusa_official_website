@@ -89,3 +89,37 @@ model CaseAuditLog {
   @@index([targetType, targetId, createdAt])
   @@index([actor, createdAt])
 }
+
+enum LoginAuditResult {
+  SUCCESS
+  DENIED
+}
+
+// 後台登入稽核（INFOR-115）。不得存放 Cookie、JWT、OAuth token 或請求內容。
+// 依 LOGIN_AUDIT_RETENTION_DAYS 定期清除。
+model LoginAuditEvent {
+  id          String           @id @default(cuid())
+  createdAt   DateTime         @default(now())
+  result      LoginAuditResult
+  email       String?
+  emailDomain String?
+  role        String?
+  department  String?
+  reason      String?
+  environment String?
+  requestId   String?
+  ip          String?
+  userAgent   String?
+
+  @@index([email, createdAt])
+  @@index([createdAt])
+  @@index([result, ip, createdAt])
+}
+
+// 異常登入告警的去重與冷卻狀態，讓多個伺服器實例共用同一份冷卻時間。
+model LoginAlertState {
+  key        String   @id
+  lastSentAt DateTime
+  sentCount  Int      @default(1)
+  createdAt  DateTime @default(now())
+}

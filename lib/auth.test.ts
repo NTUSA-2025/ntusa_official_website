@@ -3,9 +3,13 @@ import type { Account, User } from "next-auth";
 import type { JWT } from "next-auth/jwt";
 import { authOptions, isReviewerUser } from "./auth";
 import { getUserGroups } from "./google-admin";
+import { recordLoginEvent } from "./login-audit";
 
 vi.mock("./google-admin", () => ({
   getUserGroups: vi.fn(),
+}));
+vi.mock("./login-audit", () => ({
+  recordLoginEvent: vi.fn(),
 }));
 
 const mockedGetUserGroups = vi.mocked(getUserGroups);
@@ -193,5 +197,50 @@ describe("auth signIn, redirect, and reviewer checks", () => {
     expect(isReviewerUser("president@ntusa.ntu.edu.tw")).toBe(true);
     expect(isReviewerUser("other@ntusa.ntu.edu.tw")).toBe(false);
     expect(isReviewerUser(null)).toBe(false);
+  });
+});
+
+describe("login audit recording", () => {
+  beforeEach(() => {
+    mockedGetUserGroups.mockReset();
+    vi.mocked(recordLoginEvent).mockClear();
+  });
+
+  it("records a successful sign-in with the resolved role and department", async () => {
+    await buildTokenForGroups([{ email: "infor@ntusa.ntu.edu.tw" }], "Admin@ntusa.ntu.edu.tw");
+
+    expect(recordLoginEvent).toHaveBeenCalledWith({
+      result: "SUCCESS",
+      email: "admin@ntusa.ntu.edu.tw",
+      role: "admin",
+      department: "資訊部",
+      reason: undefined,
+    });
+  });
+
+  it("still records the sign-in, marked as a fallback, when role lookup fails", async () => {
+    vi.spyOn(console, "error").mockImplementation(() => {});
+    mockedGetUserGroups.mockRejectedValueOnce(new Error("directory api failure"));
+
+    await jwtCallback({ token: {}, user: user("member@ntusa.ntu.edu.tw"), account: account() } as Parameters<typeof jwtCallback>[0]);
+
+    expect(recordLoginEvent).toHaveBeenCalledWith(expect.objectContaining({ result: "SUCCESS", reason: "ROLE_FALLBACK", role: "editor" }));
+    vi.restoreAllMocks();
+  });
+
+  it("does not record token refreshes as sign-ins", async () => {
+    await jwtCallback({ token: { role: "admin", department: "資訊部" } } as Parameters<typeof jwtCallback>[0]);
+
+    expect(recordLoginEvent).not.toHaveBeenCalled();
+  });
+
+  it("records rejected sign-ins with the attempted account and reason", async () => {
+    await signInCallback({ user: user("external@gmail.com"), account: account() });
+    await signInCallback({ user: { id: "no-email" } as User, account: account() });
+    await signInCallback({ user: user("member@ntusa.ntu.edu.tw"), account: account() });
+
+    expect(recordLoginEvent).toHaveBeenCalledTimes(2);
+    expect(recordLoginEvent).toHaveBeenNthCalledWith(1, { result: "DENIED", email: "external@gmail.com", reason: "EMAIL_DOMAIN_NOT_ALLOWED" });
+    expect(recordLoginEvent).toHaveBeenNthCalledWith(2, { result: "DENIED", email: undefined, reason: "MISSING_EMAIL" });
   });
 });
