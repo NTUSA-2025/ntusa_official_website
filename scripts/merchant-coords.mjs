@@ -1,11 +1,16 @@
-// Suggests latitude/longitude for the 優惠店家 sheet from each merchant's Google Maps link.
+// Shows where each merchant will appear on the website map, and why.
 //
 //   npm run merchants:coords
 //
-// Read-only: it never writes to the spreadsheet. A person checks the output and pastes it in,
-// so the website never shows a location nobody confirmed.
+// Same order as the website (lib/merchants.ts + lib/merchant-locations.ts):
+//   1. the sheet's `coordinates` (or latitude/longitude) columns — use these to correct a wrong pin
+//   2. the place pin inside a desktop-shared Google Maps link
+//   3. the address in a phone-shared link, matched against the imported address points (npm run geo:import)
+// Read-only: it never writes to the spreadsheet or the database.
 import { google } from "googleapis";
-import { columnLetter, existingCoordinates, resolveMapsLink } from "./merchant-coords-core.mjs";
+import pg from "pg";
+import { findAddressCoordinates } from "../lib/address-lookup.mjs";
+import { existingCoordinates, resolveMapsLink } from "../lib/maps-link.mjs";
 
 const SHEET = "優惠店家";
 const DATA_START_ROW = 3; // Row 1: field names, row 2: Chinese guidance.
@@ -26,70 +31,85 @@ const response = await google.sheets({ version: "v4", auth }).spreadsheets.value
 });
 const [header = [], , ...rows] = response.data.values ?? [];
 const col = (name) => header.indexOf(name);
-const [idCol, nameCol, linkCol, latCol, lngCol] = ["mer_id", "name", "gmaps_link", "latitude", "longitude"].map(col);
+const [nameCol, linkCol, pairCol, latCol, lngCol] = ["name", "gmaps_link", "coordinates", "latitude", "longitude"].map(col);
 if (nameCol < 0 || linkCol < 0) {
   console.error(`「${SHEET}」缺少 name 或 gmaps_link 欄位。`);
   process.exit(1);
+}
+
+function sheetCoordinates(row) {
+  if (pairCol >= 0) {
+    const parts = String(row[pairCol] ?? "").normalize("NFKC").split(",");
+    const pair = parts.length === 2 ? existingCoordinates(parts[0].trim(), parts[1].trim()) : null;
+    if (pair) return pair;
+  }
+  return latCol >= 0 && lngCol >= 0 ? existingCoordinates(row[latCol], row[lngCol]) : null;
+}
+
+// Address matching needs the imported address points; without a database the tool still reports the rest.
+const pool = process.env.DATABASE_URL ? new pg.Pool({ connectionString: process.env.DATABASE_URL }) : null;
+let databaseNote = pool ? null : "未設定 DATABASE_URL，無法比對門牌";
+async function matchAddress(address) {
+  if (!pool || databaseNote) return null;
+  try {
+    return await findAddressCoordinates(address, (sql, params) => pool.query(sql, params).then((result) => result.rows));
+  } catch {
+    databaseNote = "資料庫尚未匯入門牌資料（請執行 npm run geo:import）";
+    return null;
+  }
 }
 
 const results = [];
 for (const [index, row] of rows.entries()) {
   const name = String(row[nameCol] ?? "").trim();
   if (!name) continue;
-  const sheetRow = DATA_START_ROW + index;
-  const id = row[idCol] ?? "";
-  const existing = latCol >= 0 && lngCol >= 0 ? existingCoordinates(row[latCol], row[lngCol]) : null;
-  if (existing) {
-    results.push({ sheetRow, id, name, status: "filled", ...existing });
+  const base = { sheetRow: DATA_START_ROW + index, name };
+
+  const fromSheet = sheetCoordinates(row);
+  if (fromSheet) {
+    results.push({ ...base, source: "sheet", ...fromSheet });
     continue;
   }
   const link = String(row[linkCol] ?? "").trim();
   if (!link) {
-    results.push({ sheetRow, id, name, status: "manual", note: "沒有地圖連結" });
+    results.push({ ...base, source: "pending", note: "沒有地圖連結" });
     continue;
   }
   process.stderr.write(`查詢 ${name}…\n`);
   const resolved = await resolveMapsLink(link);
   if (resolved.status === "found") {
-    results.push({ sheetRow, id, name, status: "found", lat: resolved.lat, lng: resolved.lng });
-  } else {
-    const note = {
-      invalid_link: "連結格式不是 Google Maps",
-      request_failed: "連線失敗，請稍後再試",
-      no_coordinates: "手機分享的連結沒有座標",
-    }[resolved.reason];
-    results.push({ sheetRow, id, name, status: "manual", note, address: resolved.address });
+    results.push({ ...base, source: "pin", lat: resolved.lat, lng: resolved.lng });
+    continue;
   }
+  const matched = resolved.address ? await matchAddress(resolved.address) : null;
+  if (matched) {
+    results.push({ ...base, source: "address", address: resolved.address, ...matched });
+    continue;
+  }
+  const note = {
+    invalid_link: "連結格式不是 Google Maps",
+    request_failed: "連線失敗，請稍後再試",
+    no_coordinates: resolved.address ? "地址比對不到（可能不在臺北市／新北市，或地址寫法特殊）" : "連結沒有座標也沒有地址",
+  }[resolved.reason];
+  results.push({ ...base, source: "pending", note, address: resolved.address });
 }
+await pool?.end();
 
-const label = { filled: "已填寫", found: "已找到 ✓", manual: "需手動" };
-console.log("\n=== 結果 ===\n");
+const label = { sheet: "試算表座標", pin: "連結圖釘", address: "門牌比對", pending: "位置待確認" };
+console.log("\n=== 網站地圖會使用的位置 ===\n");
 for (const item of results) {
   const coords = item.lat !== undefined ? `${item.lat}, ${item.lng}` : "—";
   console.log(`第 ${item.sheetRow} 列  ${item.name}`);
-  console.log(`  ${label[item.status]}  ${coords}${item.note ? `（${item.note}）` : ""}`);
+  console.log(`  ${label[item.source]}  ${coords}${item.note ? `（${item.note}）` : ""}`);
   if (item.address) console.log(`  地址：${item.address}`);
 }
 
-const found = results.filter((item) => item.status === "found");
-const manual = results.filter((item) => item.status === "manual");
-console.log(`\n共 ${results.length} 家：已填寫 ${results.filter((item) => item.status === "filled").length}、新找到 ${found.length}、需手動 ${manual.length}`);
-
-if (found.length > 0) {
-  console.log("\n=== 貼回試算表 ===");
-  if (latCol < 0 || lngCol < 0) {
-    console.log(`請先在「${SHEET}」最右邊新增兩欄：第 1 列填 latitude、longitude，第 2 列填 緯度、經度。`);
-  }
-  const latName = latCol >= 0 ? `latitude（${columnLetter(latCol)} 欄）` : "latitude";
-  const lngName = lngCol >= 0 ? `longitude（${columnLetter(lngCol)} 欄）` : "longitude";
-  for (const item of found) {
-    console.log(`\n第 ${item.sheetRow} 列  ${item.name}`);
-    console.log(`  ${latName}：${item.lat}`);
-    console.log(`  ${lngName}：${item.lng}`);
-  }
-  console.log("\n貼上前請在 Google Maps 確認位置正確。");
-}
-
-if (manual.length > 0) {
-  console.log("\n需手動的店家：用電腦開 Google Maps 找到店家，在紅色圖釘上按右鍵，點第一行數字即可複製座標（逗號前是緯度、後是經度）。");
+const count = (source) => results.filter((item) => item.source === source).length;
+console.log(`\n共 ${results.length} 家：試算表 ${count("sheet")}、連結圖釘 ${count("pin")}、門牌比對 ${count("address")}、待確認 ${count("pending")}`);
+if (databaseNote) console.log(`\n注意：${databaseNote}。`);
+if (count("pending") > 0 || count("address") > 0) {
+  console.log(
+    "\n位置不對或待確認的店家：用電腦開 Google Maps，在店家圖釘上按右鍵，點第一行數字複製座標，" +
+    `貼到「${SHEET}」的 coordinates 欄（例如 25.0170553, 121.5323589），網站會以試算表為準。`,
+  );
 }

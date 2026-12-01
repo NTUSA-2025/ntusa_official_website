@@ -34,6 +34,8 @@ jobs:
           npm run build
           # Keep the running version on the old schema if the build fails.
           npm run db:migrate
+          # Merchant-map address points: re-imports only after 30 days; a failure must not block the deploy.
+          npm run geo:import -- --if-stale || echo "::warning::Address point import failed; the merchant map keeps the previous data."
           pm2 restart ntusa-website
 
   notify:

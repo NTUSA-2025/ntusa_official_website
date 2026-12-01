@@ -14,6 +14,7 @@
     "db:migrate": "prisma migrate deploy",
     "db:seed-public-cases": "node scripts/seed-public-cases.mjs",
     "merchants:coords": "node --env-file-if-exists=.env scripts/merchant-coords.mjs",
+    "geo:import": "node --env-file-if-exists=.env scripts/import-address-points.mjs",
     "deploy:staging": "./scripts/deploy-staging.sh",
     "prepare": "husky || true"
   },

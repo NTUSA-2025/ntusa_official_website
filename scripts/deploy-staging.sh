@@ -31,6 +31,9 @@ read -r remote_only local_only <<< "$(git rev-list --left-right --count "origin/
 echo "Applying pending PostgreSQL migrations to staging…"
 npm run db:migrate
 
+echo "Importing merchant-map address points (skipped when imported within 30 days)…"
+npm run geo:import -- --if-stale || echo "Warning: address point import failed; the merchant map keeps the previous data." >&2
+
 echo "Creating Vercel Preview…"
 deployment_url="$(npx --yes vercel deploy --yes --scope "$VERCEL_SCOPE" --no-color)"
 [[ "$deployment_url" =~ ^https://[A-Za-z0-9.-]+\.vercel\.app$ ]] || fail "Vercel did not return a valid Preview URL: ${deployment_url}"

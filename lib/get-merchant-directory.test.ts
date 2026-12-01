@@ -6,6 +6,9 @@ const { batchGet, jwtOptions } = vi.hoisted(() => ({
 }));
 
 vi.mock("server-only", () => ({}));
+vi.mock("./merchant-locations", () => ({
+  fillMissingLocations: async (listings: unknown) => listings,
+}));
 vi.mock("next/cache", () => ({
   unstable_cache: (fn: (...args: unknown[]) => unknown) => fn,
 }));

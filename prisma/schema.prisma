@@ -89,3 +89,26 @@ model CaseAuditLog {
   @@index([targetType, targetId, createdAt])
   @@index([actor, createdAt])
 }
+
+// 臺北市與新北市的一樓門牌座標（政府開放資料，經 npm run geo:import 匯入），
+// 用來把特約商家的地址換算成地圖座標。地址欄位皆以 NFKC 正規化並以「臺」取代「台」。
+model AddressPoint {
+  districtCode String // 鄉鎮市區代碼，例如 63000030（臺北市大安區）
+  road         String // 街路段，例如「羅斯福路三段」
+  lane         String @default("") // 例如「283巷」，沒有則為空字串
+  alley        String @default("") // 例如「46弄」，沒有則為空字串
+  number       String // 例如「20號」「96之1號」
+  latitude     Float
+  longitude    Float
+
+  // 路名與門牌號在前：同一個索引可以查「指定行政區」，也可以查「未知行政區」的地址。
+  @@id([road, number, lane, alley, districtCode])
+}
+
+// 每個縣市最近一次匯入門牌資料的時間，用來判斷是否需要重新匯入。
+model AddressPointImport {
+  countyCode String   @id // 63000 臺北市、65000 新北市
+  importedAt DateTime
+  rowCount   Int
+  sourceUrl  String
+}

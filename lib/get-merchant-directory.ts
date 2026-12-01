@@ -2,6 +2,7 @@ import "server-only";
 
 import { google } from "googleapis";
 import { unstable_cache } from "next/cache";
+import { fillMissingLocations } from "./merchant-locations";
 import { parseMerchantDirectory, todayInTaipei, type MerchantListing, type MerchantSheetRows } from "./merchants";
 
 const RANGES = [
@@ -37,7 +38,8 @@ const getCachedRows = unstable_cache(
     const [categories, eligibilities, merchants, offers] = valueRanges.map((range) => range.values ?? []);
     return { categories, eligibilities, merchants, offers };
   },
-  ["merchant-directory-rows"],
+  // Bump the version whenever RANGES change, so rows cached with the old columns are not reused.
+  ["merchant-directory-rows", "v2"],
   { revalidate: 21_600 },
 );
 
@@ -48,5 +50,5 @@ export async function getMerchantDirectory(): Promise<MerchantListing[]> {
   if (!spreadsheetId || !email || !key) throw new Error("特約商家資料來源尚未設定");
   const rows = await getCachedRows(spreadsheetId);
   // Apply expiry at request time, so midnight in Taipei does not depend on cache refresh.
-  return parseMerchantDirectory(rows, todayInTaipei());
+  return fillMissingLocations(parseMerchantDirectory(rows, todayInTaipei()));
 }

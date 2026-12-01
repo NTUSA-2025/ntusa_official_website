@@ -1,5 +1,5 @@
 import { describe, expect, it, vi } from "vitest";
-import { columnLetter, existingCoordinates, extractAddress, extractPinCoordinates, resolveMapsLink } from "./merchant-coords-core.mjs";
+import { columnLetter, existingCoordinates, extractAddress, extractPinCoordinates, resolveMapsLink } from "./maps-link.mjs";
 
 const DESKTOP_URL =
   "https://www.google.com/maps/place/Popeyes/@25.067164,121.6168995,15z/data=!3m1!4b1!4m6!3m5!1s0x3:0x1!8m2!3d25.0170553!4d121.5323589!16s";
