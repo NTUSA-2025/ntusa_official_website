@@ -1,6 +1,7 @@
 import prisma from "@/lib/prisma";
 import { getAuthRequestMeta } from "@/lib/auth-request-context";
 import { logger } from "@/lib/logger";
+import { evaluateLoginAlerts } from "@/lib/login-alerts";
 
 export type LoginAuditInput = {
   result: "SUCCESS" | "DENIED";
@@ -41,7 +42,7 @@ export function resetLoginAuditPruneClock() {
 }
 
 /**
- * Records a back-office login outcome.
+ * Records a back-office login outcome, then evaluates alert rules.
  * Never throws: an audit or alert failure must not block sign-in.
  */
 export async function recordLoginEvent(input: LoginAuditInput): Promise<void> {
@@ -73,7 +74,8 @@ export async function recordLoginEvent(input: LoginAuditInput): Promise<void> {
   else logger.warn("auth.login_denied", logFields);
 
   try {
-    await prisma.loginAuditEvent.create({ data: fields });
+    const event = await prisma.loginAuditEvent.create({ data: fields });
+    await evaluateLoginAlerts(event);
   } catch (error) {
     logger.error("auth.login_audit_write_failed", { requestId: fields.requestId ?? undefined, actor: email, result: input.result, error });
   }

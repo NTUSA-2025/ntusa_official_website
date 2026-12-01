@@ -1,5 +1,6 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import prisma from "@/lib/prisma";
+import { evaluateLoginAlerts } from "@/lib/login-alerts";
 import { runWithAuthRequest } from "@/lib/auth-request-context";
 import { recordLoginEvent, resetLoginAuditPruneClock } from "./login-audit";
 
@@ -9,6 +10,7 @@ vi.mock("@/lib/prisma", () => ({
     loginAlertState: { deleteMany: vi.fn() },
   },
 }));
+vi.mock("@/lib/login-alerts", () => ({ evaluateLoginAlerts: vi.fn() }));
 
 const request = new Request("https://example.com/api/auth/callback/google?code=oauth-code-secret&state=s", {
   headers: {
@@ -62,6 +64,7 @@ describe("recordLoginEvent", () => {
         userAgent: "Mozilla/5.0 Test",
       },
     });
+    expect(evaluateLoginAlerts).toHaveBeenCalledWith(expect.objectContaining({ id: "evt-1" }));
   });
 
   it("stores denials with the attempted account and reason", async () => {
@@ -91,6 +94,7 @@ describe("recordLoginEvent", () => {
 
     await expect(recordLoginEvent({ result: "SUCCESS", email: "a@ntusa.ntu.edu.tw" })).resolves.toBeUndefined();
 
+    expect(evaluateLoginAlerts).not.toHaveBeenCalled();
     expect(logs.find((line) => line.includes("auth.login_audit_write_failed"))).toContain("relation does not exist");
   });
 
