@@ -1,5 +1,6 @@
 import { NextResponse } from "next/server";
 import prisma from "@/lib/prisma";
+import { logger } from "@/lib/logger";
 import { isPublicCaseTableMissing, latestPublicProgress } from "@/lib/student-rights-cases";
 
 export const dynamic = "force-dynamic";
@@ -29,7 +30,7 @@ export async function GET() {
     })));
   } catch (error) {
     if (isPublicCaseTableMissing(error)) return NextResponse.json([]);
-    console.error("讀取公開學權案件失敗:", error);
+    logger.error("student_rights.public_cases_list_failed", { method: "GET", path: "/api/student-rights/cases", error });
     return NextResponse.json({ errorCode: "INTERNAL_ERROR" }, { status: 500 });
   }
 }
