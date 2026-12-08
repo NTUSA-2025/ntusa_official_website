@@ -218,3 +218,17 @@ export function searchMerchants(listings: MerchantListing[], query: string, cate
     return terms.every((term) => text.includes(term));
   });
 }
+
+/**
+ * Picks one merchant at random for the "lucky draw" button. When more than one candidate exists,
+ * the previously drawn merchant is skipped so a redraw always shows something new.
+ */
+export function pickRandomMerchant(
+  listings: MerchantListing[],
+  previousId: string | null = null,
+  random: () => number = Math.random,
+): MerchantListing | null {
+  const pool = listings.length > 1 ? listings.filter((listing) => listing.id !== previousId) : listings;
+  if (pool.length === 0) return null;
+  return pool[Math.min(Math.floor(random() * pool.length), pool.length - 1)];
+}

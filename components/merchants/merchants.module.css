@@ -211,6 +211,7 @@
   display: inline-flex;
   align-items: center;
   justify-content: center;
+  gap: 6px;
   min-height: var(--m-touch);
   padding: 0 20px;
   border: 1px solid var(--m-brand-ink);
@@ -223,6 +224,99 @@
 }
 
 .outlineButton:hover { background: var(--m-brand-tint); }
+
+/* Lucky draw: pick one merchant at random from the current results */
+.headerActions {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 8px;
+}
+
+.luckyButton {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  min-height: var(--m-touch);
+  padding: 0 18px;
+  border: 1px solid var(--m-brand-ink);
+  border-radius: var(--m-pill);
+  background: var(--m-brand-ink);
+  color: #fff;
+  font-size: 15px;
+  font-weight: 700;
+  cursor: pointer;
+}
+
+.luckyButton:hover { background: #23596a; }
+
+.luckyButton:focus-visible,
+.luckyClose:focus-visible { outline: 3px solid var(--m-brand-ink); outline-offset: 3px; }
+
+.lucky {
+  display: grid;
+  justify-items: start;
+  gap: 12px;
+  margin: 0 0 20px;
+  padding: 16px;
+  border: 2px solid var(--m-brand-ink);
+  border-radius: var(--radius-md);
+  background: var(--m-brand-tint);
+  scroll-margin-top: calc(var(--nav-h) + 16px);
+}
+
+.luckyHead {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  width: 100%;
+}
+
+.luckyTitle {
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+  margin: 0;
+  color: var(--m-brand-ink);
+  font-size: 18px;
+  font-weight: 700;
+  scroll-margin-top: calc(var(--nav-h) + 32px);
+}
+
+.luckyTitle:focus { outline: none; }
+.luckyTitle:focus-visible { outline: 3px solid var(--m-brand-ink); outline-offset: 4px; }
+
+.luckyClose {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  flex: none;
+  width: var(--m-touch);
+  height: var(--m-touch);
+  border: 0;
+  border-radius: var(--m-pill);
+  background: transparent;
+  color: var(--m-brand-ink);
+  cursor: pointer;
+}
+
+.luckyClose:hover { background: #fff; }
+
+.luckyCard {
+  width: 100%;
+  max-width: 600px;
+  animation: luckyReveal 260ms ease-out;
+}
+
+@keyframes luckyReveal {
+  from { opacity: 0; transform: translateY(6px) scale(0.98); }
+  to { opacity: 1; transform: none; }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .luckyCard { animation: none; }
+}
 
 .list {
   display: grid;

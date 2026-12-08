@@ -109,6 +109,22 @@ describe("MerchantDirectoryPageClient", () => {
       expect(markup).not.toContain(t("clearFilters"));
       expect(markup).not.toContain(`role="group"`);
     });
+
+    it(`offers the lucky draw only when there are merchants to draw in ${locale}`, () => {
+      const withListings = renderWithLocale(
+        locale,
+        createElement(MerchantDirectoryPageClient, { listings: sampleListings, locale }),
+      );
+      expect(withListings).toContain(t("luckyDraw"));
+      expect(withListings).toContain(t("luckyDrawHint", { count: 2 }));
+      expect(withListings).not.toContain(t("luckyResultTitle"));
+
+      const empty = renderWithLocale(
+        locale,
+        createElement(MerchantDirectoryPageClient, { listings: [], locale }),
+      );
+      expect(empty).not.toContain(t("luckyDraw"));
+    });
   }
 });
 

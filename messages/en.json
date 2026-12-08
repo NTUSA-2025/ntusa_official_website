@@ -91,7 +91,12 @@
     "mapClosePreview": "Close merchant preview",
     "listSeparator": ", ",
     "listMore": ", and more",
-    "backToMap": "Back to map"
+    "backToMap": "Back to map",
+    "luckyDraw": "Feeling lucky",
+    "luckyDrawHint": "Pick one at random from the {count} merchants shown",
+    "luckyResultTitle": "Here's your pick!",
+    "luckyRedraw": "Draw again",
+    "luckyClose": "Hide the random pick"
   },
   "caseManagement": {
     "eyebrow": "ADMINISTRATION",
