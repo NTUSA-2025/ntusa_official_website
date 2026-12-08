@@ -14,6 +14,20 @@ Apply this workflow only to this repository.
 - Treat each independently reviewable user-facing change as one commit. Commit after verifying that change, using a Conventional Commit message such as `feat(scope): …`, `fix(scope): …`, `style(scope): …`, or `chore(scope): …`.
 - Run `npm test` and `npm run lint` for ordinary frontend changes. Report pre-existing lint warnings separately from new errors. Run `./test.sh` when requested or before a broader release verification.
 
+## Local testing with fake merchant data
+
+The partner merchant pages (`/merchants`, `/merchants/[merchantId]`) have built-in fake data for local development, so they can be checked without the merchant database or the Google Sheet credentials:
+
+```sh
+MERCHANTS_FIXTURE=1 npm run dev
+```
+
+- It shows 8 fake merchants whose names start with `【測試】` (English `[Test] `), across the 餐飲, 飲品, 書店, and 生活 categories. Seven have map coordinates; one (`【測試】水源早午餐`) has none, to check the "location pending" state.
+- The data lives in `lib/merchant-dev-fixture.ts`; the switch is in `getMerchantDirectory` in `lib/get-merchant-directory.ts`.
+- It only takes effect under `next dev` with the value exactly `1`. Production builds, Vercel Previews, staging, and tests ignore it, so it never needs to be removed before a release.
+- It replaces only the public directory data. The merchant admin (`/merchants/manage`) still needs a database with the merchant migration applied and a PR or IT department sign-in.
+- Offer it when a merchant UI change needs checking locally. Do not point a local dev server at a shared database, or apply migrations to one, just to get test data.
+
 ## Merge and push boundaries
 
 - “Merge to staging” means: fetch `origin/staging`, confirm the source commits and destination state, switch to `staging`, then use a non-fast-forward merge. Do not push unless the user also asks to push.
