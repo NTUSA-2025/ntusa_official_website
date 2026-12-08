@@ -651,6 +651,8 @@
       "forbidden": "You do not have permission to manage partner merchants.",
       "generic": "Saving failed. Try again later.",
       "fixFields": "Fix the highlighted fields above, then save again."
-    }
+    },
+    "sourceSheet": "The public page currently shows the Google Sheet. After importing the sheet, it switches to the data managed here automatically.",
+    "sourceDatabase": "The public page shows the data managed here and updates as soon as you save."
   }
 }

@@ -2,8 +2,7 @@ import Link from "next/link";
 import { getTranslations } from "next-intl/server";
 import { ImportPanel } from "@/components/merchants/admin/MerchantAdminForms";
 import styles from "@/components/merchants/admin/merchant-admin.module.css";
-import { MERCHANT_ORDER } from "@/lib/get-merchant-directory";
-import { isMerchantTableMissing } from "@/lib/merchant-admin";
+import { getMerchantSource, MERCHANT_ORDER } from "@/lib/get-merchant-directory";
 import { isMerchantSheetConfigured } from "@/lib/merchant-sheet-import";
 import { todayInTaipei } from "@/lib/merchants";
 import prisma from "@/lib/prisma";
@@ -25,14 +24,8 @@ async function getMerchants() {
 
 export default async function MerchantAdminPage() {
   const t = await getTranslations("merchantAdmin");
-  let merchants: Awaited<ReturnType<typeof getMerchants>> = [];
-  let migrationPending = false;
-  try {
-    merchants = await getMerchants();
-  } catch (error) {
-    if (!isMerchantTableMissing(error)) throw error;
-    migrationPending = true;
-  }
+  // The layout has already confirmed the tables exist.
+  const [merchants, source] = await Promise.all([getMerchants(), getMerchantSource()]);
   const today = todayInTaipei();
   const isActive = (offer: { isPublished: boolean; dueDate: Date | null }) =>
     offer.isPublished && (!offer.dueDate || offer.dueDate.toISOString().slice(0, 10) >= today);
@@ -52,10 +45,12 @@ export default async function MerchantAdminPage() {
         </div>
       </header>
 
-      {migrationPending ? <p className="case-manager-message" role="alert">{t("migrationPending")}</p> : null}
+      <p className="case-manager-message" role="status">
+        {t(source === "sheet" ? "sourceSheet" : "sourceDatabase")}
+      </p>
 
       <div className={styles.stack}>
-        {!migrationPending && merchants.length === 0 && isMerchantSheetConfigured() ? <ImportPanel /> : null}
+        {merchants.length === 0 && isMerchantSheetConfigured() ? <ImportPanel /> : null}
 
         <section className={styles.panel} aria-labelledby="merchant-list-title">
           <div className={styles.sectionHeading}>
