@@ -85,27 +85,27 @@ export default function MerchantDirectoryPageClient({
   const t = useTranslations("merchants");
   const [query, setQuery] = useState("");
   const [category, setCategory] = useState<string | null>(null);
-  const [luckyId, setLuckyId] = useState<string | null>(null);
+  const [randomPickId, setRandomPickId] = useState<string | null>(null);
   const searchRef = useRef<HTMLInputElement>(null);
-  const luckyButtonRef = useRef<HTMLButtonElement>(null);
-  const luckyTitleRef = useRef<HTMLHeadingElement>(null);
+  const randomPickButtonRef = useRef<HTMLButtonElement>(null);
+  const randomPickTitleRef = useRef<HTMLHeadingElement>(null);
   const categories = useMemo(() => [...new Map(listings.flatMap((listing) => listing.category ? [[listing.category.zh, listing.category] as const] : [])).values()], [listings]);
   const results = useMemo(() => searchMerchants(listings, query, category), [listings, query, category]);
   const hasConditions = query.trim() !== "" || category !== null;
   // The draw follows the current search and category, so a pick that no longer matches disappears.
-  const luckyPick = luckyId ? results.find((listing) => listing.id === luckyId) ?? null : null;
+  const randomPickListing = randomPickId ? results.find((listing) => listing.id === randomPickId) ?? null : null;
 
-  const drawLucky = () => {
-    const pick = pickRandomMerchant(results, luckyPick?.id ?? null);
+  const drawRandomPick = () => {
+    const pick = pickRandomMerchant(results, randomPickListing?.id ?? null);
     if (!pick) return;
-    setLuckyId(pick.id);
+    setRandomPickId(pick.id);
     // Move focus to the result so keyboard and screen-reader users land on the new pick.
-    requestAnimationFrame(() => luckyTitleRef.current?.focus());
+    requestAnimationFrame(() => randomPickTitleRef.current?.focus());
   };
 
-  const closeLucky = () => {
-    setLuckyId(null);
-    luckyButtonRef.current?.focus();
+  const closeRandomPick = () => {
+    setRandomPickId(null);
+    randomPickButtonRef.current?.focus();
   };
 
   const resetAll = () => {
@@ -123,38 +123,38 @@ export default function MerchantDirectoryPageClient({
         <div className={styles.headerActions}>
           {results.length > 0 && (
             <button
-              ref={luckyButtonRef}
+              ref={randomPickButtonRef}
               type="button"
-              className={styles.luckyButton}
-              onClick={drawLucky}
-              aria-describedby="merchant-lucky-hint"
+              className={styles.randomPickButton}
+              onClick={drawRandomPick}
+              aria-describedby="merchant-random-pick-hint"
             >
               <MerchantIcon name="dice" size={18} />
-              {t("luckyDraw")}
-              <span id="merchant-lucky-hint" className={styles.visuallyHidden}>{t("luckyDrawHint", { count: results.length })}</span>
+              {t("randomPick")}
+              <span id="merchant-random-pick-hint" className={styles.visuallyHidden}>{t("randomPickHint", { count: results.length })}</span>
             </button>
           )}
           {listings.length > 0 && <ViewToggle view={view} />}
         </div>
       </div>
-      {luckyPick && (
-        <section className={styles.lucky} aria-labelledby="merchant-lucky-title">
-          <div className={styles.luckyHead}>
-            <h2 id="merchant-lucky-title" ref={luckyTitleRef} tabIndex={-1} className={styles.luckyTitle}>
+      {randomPickListing && (
+        <section className={styles.randomPickPanel} aria-labelledby="merchant-random-pick-title">
+          <div className={styles.randomPickHead}>
+            <h2 id="merchant-random-pick-title" ref={randomPickTitleRef} tabIndex={-1} className={styles.randomPickTitle}>
               <MerchantIcon name="dice" size={20} />
-              {t("luckyResultTitle")}
+              {t("randomPickResultTitle")}
             </h2>
-            <button type="button" className={styles.luckyClose} aria-label={t("luckyClose")} onClick={closeLucky}>
+            <button type="button" className={styles.randomPickClose} aria-label={t("randomPickClose")} onClick={closeRandomPick}>
               <MerchantIcon name="close" size={18} />
             </button>
           </div>
-          <div key={luckyPick.id} className={styles.luckyCard}>
-            <MerchantCard listing={luckyPick} locale={locale} fromMap={view === "map"} />
+          <div key={randomPickListing.id} className={styles.randomPickCard}>
+            <MerchantCard listing={randomPickListing} locale={locale} fromMap={view === "map"} />
           </div>
           {results.length > 1 && (
-            <button type="button" className={styles.outlineButton} onClick={drawLucky}>
+            <button type="button" className={styles.outlineButton} onClick={drawRandomPick}>
               <MerchantIcon name="dice" size={18} />
-              {t("luckyRedraw")}
+              {t("randomPickAgain")}
             </button>
           )}
         </section>

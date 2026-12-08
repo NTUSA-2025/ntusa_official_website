@@ -92,11 +92,11 @@
     "listSeparator": ", ",
     "listMore": ", and more",
     "backToMap": "Back to map",
-    "luckyDraw": "Feeling lucky",
-    "luckyDrawHint": "Pick one at random from the {count} merchants shown",
-    "luckyResultTitle": "Here's your pick!",
-    "luckyRedraw": "Draw again",
-    "luckyClose": "Hide the random pick"
+    "randomPick": "Random pick",
+    "randomPickHint": "Pick one at random from the {count} merchants shown",
+    "randomPickResultTitle": "Here's your pick!",
+    "randomPickAgain": "Draw again",
+    "randomPickClose": "Hide the random pick"
   },
   "caseManagement": {
     "eyebrow": "ADMINISTRATION",

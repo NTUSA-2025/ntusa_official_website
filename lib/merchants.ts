@@ -220,7 +220,7 @@ export function searchMerchants(listings: MerchantListing[], query: string, cate
 }
 
 /**
- * Picks one merchant at random for the "lucky draw" button. When more than one candidate exists,
+ * Picks one merchant at random for the random pick button. When more than one candidate exists,
  * the previously drawn merchant is skipped so a redraw always shows something new.
  */
 export function pickRandomMerchant(
