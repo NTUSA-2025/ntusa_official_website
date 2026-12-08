@@ -44,6 +44,11 @@ const getCachedRows = unstable_cache(
 );
 
 export async function getMerchantDirectory(): Promise<MerchantListing[]> {
+  // Local testing without the Google Sheet. Ignored outside `next dev`.
+  if (process.env.NODE_ENV === "development" && process.env.MERCHANTS_FIXTURE === "1") {
+    const { DEV_MERCHANT_FIXTURE } = await import("./merchant-dev-fixture");
+    return DEV_MERCHANT_FIXTURE;
+  }
   const spreadsheetId = process.env.MERCHANTS_SHEET_ID;
   const email = process.env.MERCHANTS_SERVICE_ACCOUNT_EMAIL;
   const key = process.env.MERCHANTS_PRIVATE_KEY?.replace(/^["']|["']$/g, "").replace(/\\n/g, "\n");
