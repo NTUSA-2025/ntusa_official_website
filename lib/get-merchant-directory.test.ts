@@ -58,6 +58,7 @@ describe("getMerchantDirectory", () => {
 
   afterEach(() => {
     vi.useRealTimers();
+    vi.unstubAllEnvs();
     process.env = { ...originalEnv };
   });
 
@@ -114,5 +115,46 @@ describe("getMerchantDirectory", () => {
 
     vi.setSystemTime(new Date("2026-11-19T16:00:00Z"));
     expect(await getMerchantDirectory()).toHaveLength(0);
+  });
+
+  describe("local development fixture", () => {
+    it("returns the fake merchants without touching Google Sheets in next dev with MERCHANTS_FIXTURE=1", async () => {
+      vi.stubEnv("NODE_ENV", "development");
+      vi.stubEnv("MERCHANTS_FIXTURE", "1");
+      delete process.env.MERCHANTS_SHEET_ID;
+      delete process.env.MERCHANTS_SERVICE_ACCOUNT_EMAIL;
+      delete process.env.MERCHANTS_PRIVATE_KEY;
+
+      const { getMerchantDirectory } = await import("./get-merchant-directory");
+      const { DEV_MERCHANT_FIXTURE } = await import("./merchant-dev-fixture");
+
+      expect(await getMerchantDirectory()).toBe(DEV_MERCHANT_FIXTURE);
+      expect(batchGet).not.toHaveBeenCalled();
+      expect(jwtOptions).not.toHaveBeenCalled();
+    });
+
+    it.each(["production", "test"])("ignores MERCHANTS_FIXTURE when NODE_ENV is %s", async (nodeEnv) => {
+      vi.stubEnv("NODE_ENV", nodeEnv);
+      vi.stubEnv("MERCHANTS_FIXTURE", "1");
+      batchGet.mockResolvedValueOnce({ data: { valueRanges: validValueRanges() } });
+
+      const { getMerchantDirectory } = await import("./get-merchant-directory");
+      const listings = await getMerchantDirectory();
+
+      expect(batchGet).toHaveBeenCalledTimes(1);
+      expect(listings.map((listing) => listing.name.zh)).toEqual(["測試餐廳"]);
+    });
+
+    it.each([undefined, "0", "true", ""])("reads the sheet in next dev when MERCHANTS_FIXTURE is %j", async (flag) => {
+      vi.stubEnv("NODE_ENV", "development");
+      if (flag === undefined) delete process.env.MERCHANTS_FIXTURE;
+      else vi.stubEnv("MERCHANTS_FIXTURE", flag);
+      batchGet.mockResolvedValueOnce({ data: { valueRanges: validValueRanges() } });
+
+      const { getMerchantDirectory } = await import("./get-merchant-directory");
+      await getMerchantDirectory();
+
+      expect(batchGet).toHaveBeenCalledTimes(1);
+    });
   });
 });
