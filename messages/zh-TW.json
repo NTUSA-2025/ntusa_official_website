@@ -92,11 +92,11 @@
     "listSeparator": "、",
     "listMore": " 等",
     "backToMap": "返回地圖",
-    "luckyDraw": "好手氣",
-    "luckyDrawHint": "從目前顯示的 {count} 家商家中隨機抽一家",
-    "luckyResultTitle": "幫你抽到這家！",
-    "luckyRedraw": "再抽一次",
-    "luckyClose": "收起抽選結果"
+    "randomPick": "隨機選一家",
+    "randomPickHint": "從目前顯示的 {count} 家商家中隨機選一家",
+    "randomPickResultTitle": "幫你抽到這家！",
+    "randomPickAgain": "再抽一次",
+    "randomPickClose": "收起抽選結果"
   },
   "caseManagement": {
     "eyebrow": "案件管理",

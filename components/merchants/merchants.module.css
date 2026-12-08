@@ -225,7 +225,7 @@
 
 .outlineButton:hover { background: var(--m-brand-tint); }
 
-/* Lucky draw: pick one merchant at random from the current results */
+/* Random pick: draw one merchant at random from the current results */
 .headerActions {
   display: flex;
   flex-wrap: wrap;
@@ -233,7 +233,7 @@
   gap: 8px;
 }
 
-.luckyButton {
+.randomPickButton {
   display: inline-flex;
   align-items: center;
   gap: 6px;
@@ -248,12 +248,12 @@
   cursor: pointer;
 }
 
-.luckyButton:hover { background: #23596a; }
+.randomPickButton:hover { background: #23596a; }
 
-.luckyButton:focus-visible,
-.luckyClose:focus-visible { outline: 3px solid var(--m-brand-ink); outline-offset: 3px; }
+.randomPickButton:focus-visible,
+.randomPickClose:focus-visible { outline: 3px solid var(--m-brand-ink); outline-offset: 3px; }
 
-.lucky {
+.randomPickPanel {
   display: grid;
   justify-items: start;
   gap: 12px;
@@ -265,7 +265,7 @@
   scroll-margin-top: calc(var(--nav-h) + 16px);
 }
 
-.luckyHead {
+.randomPickHead {
   display: flex;
   align-items: center;
   justify-content: space-between;
@@ -273,7 +273,7 @@
   width: 100%;
 }
 
-.luckyTitle {
+.randomPickTitle {
   display: inline-flex;
   align-items: center;
   gap: 8px;
@@ -284,10 +284,10 @@
   scroll-margin-top: calc(var(--nav-h) + 32px);
 }
 
-.luckyTitle:focus { outline: none; }
-.luckyTitle:focus-visible { outline: 3px solid var(--m-brand-ink); outline-offset: 4px; }
+.randomPickTitle:focus { outline: none; }
+.randomPickTitle:focus-visible { outline: 3px solid var(--m-brand-ink); outline-offset: 4px; }
 
-.luckyClose {
+.randomPickClose {
   display: inline-flex;
   align-items: center;
   justify-content: center;
@@ -301,21 +301,21 @@
   cursor: pointer;
 }
 
-.luckyClose:hover { background: #fff; }
+.randomPickClose:hover { background: #fff; }
 
-.luckyCard {
+.randomPickCard {
   width: 100%;
   max-width: 600px;
-  animation: luckyReveal 260ms ease-out;
+  animation: randomPickReveal 260ms ease-out;
 }
 
-@keyframes luckyReveal {
+@keyframes randomPickReveal {
   from { opacity: 0; transform: translateY(6px) scale(0.98); }
   to { opacity: 1; transform: none; }
 }
 
 @media (prefers-reduced-motion: reduce) {
-  .luckyCard { animation: none; }
+  .randomPickCard { animation: none; }
 }
 
 .list {

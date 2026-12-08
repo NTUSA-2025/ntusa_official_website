@@ -110,20 +110,29 @@ describe("MerchantDirectoryPageClient", () => {
       expect(markup).not.toContain(`role="group"`);
     });
 
-    it(`offers the lucky draw only when there are merchants to draw in ${locale}`, () => {
+    it(`offers the random pick only when there are merchants to draw in ${locale}`, () => {
       const withListings = renderWithLocale(
         locale,
         createElement(MerchantDirectoryPageClient, { listings: sampleListings, locale }),
       );
-      expect(withListings).toContain(t("luckyDraw"));
-      expect(withListings).toContain(t("luckyDrawHint", { count: 2 }));
-      expect(withListings).not.toContain(t("luckyResultTitle"));
+      expect(withListings).toContain(t("randomPick"));
+      expect(withListings).toContain(t("randomPickHint", { count: 2 }));
+      expect(withListings).not.toContain(t("randomPickResultTitle"));
 
       const empty = renderWithLocale(
         locale,
         createElement(MerchantDirectoryPageClient, { listings: [], locale }),
       );
-      expect(empty).not.toContain(t("luckyDraw"));
+      expect(empty).not.toContain(t("randomPick"));
+    });
+
+    it(`labels the random pick with a neutral name in ${locale}`, () => {
+      const markup = renderWithLocale(
+        locale,
+        createElement(MerchantDirectoryPageClient, { listings: sampleListings, locale }),
+      );
+      expect(markup).toContain(locale === "en" ? "Random pick" : "隨機選一家");
+      expect(markup).not.toMatch(/好手氣|feeling lucky/i);
     });
   }
 });
