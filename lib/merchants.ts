@@ -53,7 +53,7 @@ function isPublished(value: unknown): boolean {
   return value === true || value === "TRUE" || value === "已上架";
 }
 
-function isValidIsoDate(value: string): boolean {
+export function isValidIsoDate(value: string): boolean {
   if (!/^\d{4}-\d{2}-\d{2}$/.test(value)) return false;
   const date = new Date(`${value}T00:00:00.000Z`);
   return !Number.isNaN(date.getTime()) && date.toISOString().slice(0, 10) === value;
@@ -80,7 +80,7 @@ export function todayInTaipei(now = new Date()): string {
   return `${part("year")}-${part("month")}-${part("day")}`;
 }
 
-function safeMapsUrl(value: unknown): string | null {
+export function safeMapsUrl(value: unknown): string | null {
   const text = cellText(value);
   if (!text) return null;
   try {
@@ -136,7 +136,23 @@ export function displayText(value: LocalizedText, locale: string): string {
   return locale === "en" ? value.en || value.zh : value.zh;
 }
 
-export function parseMerchantDirectory(rows: MerchantSheetRows, today = todayInTaipei()): MerchantListing[] {
+/** A merchant as stored, before the public rules (published, not expired, has an offer) are applied. */
+export interface MerchantDraft extends Omit<MerchantListing, "offers"> {
+  isPublished: boolean;
+  offers: (MerchantOffer & { isPublished: boolean })[];
+}
+
+export interface MerchantSheetContents {
+  categories: LocalizedText[];
+  eligibilities: LocalizedText[];
+  merchants: MerchantDraft[];
+}
+
+/**
+ * Reads every valid row of the workbook, published or not, including expired offers.
+ * Used to import the sheet into the database; parseMerchantDirectory adds the public rules.
+ */
+export function readMerchantSheet(rows: MerchantSheetRows): MerchantSheetContents {
   const categoryNames = new Map<string, LocalizedText>();
   for (const row of records(rows.categories, ["category_zh", "category_en"], "分類")) {
     const value = localized(row.category_zh, row.category_en);
@@ -149,16 +165,18 @@ export function parseMerchantDirectory(rows: MerchantSheetRows, today = todayInT
     if (value) eligibilityNames.set(value.zh, value);
   }
 
-  const merchants = new Map<string, MerchantListing>();
-  const merchantRows = records(rows.merchants, ["mer_id", "gmaps_link", "name", "name_en", "category", "publish_status"], "優惠店家");
-  const knownMerchantIds = new Set(merchantRows.filter((row) => cellText(row.name)).map((row) => rowId(row.mer_id)).filter((id): id is string => Boolean(id)));
-  merchantRows.forEach((row, index) => {
-    if (!isPublished(row.publish_status)) return;
+  const merchants = new Map<string, MerchantDraft>();
+  const merchantRows = records(rows.merchants, ["mer_id", "gmaps_link", "name", "name_en", "category", "publish_status"], "優惠店家")
+    .map((row, index) => ({ row, sheetRow: index + 3, published: isPublished(row.publish_status) }));
+  const knownMerchantIds = new Set(merchantRows.filter(({ row }) => cellText(row.name)).map(({ row }) => rowId(row.mer_id)).filter((id): id is string => Boolean(id)));
+  // Published rows first, so an unpublished duplicate never hides the published merchant.
+  const ordered = [...merchantRows.filter((item) => item.published), ...merchantRows.filter((item) => !item.published)];
+  for (const { row, sheetRow, published } of ordered) {
     const id = rowId(row.mer_id);
     const name = localized(row.name, row.name_en);
     if (!id || !name || merchants.has(id)) {
-      logger.warn("merchants.row_skipped", { sheet: "優惠店家", row: index + 3, reason: "invalid_or_duplicate_merchant", merchantId: id });
-      return;
+      if (published) logger.warn("merchants.row_skipped", { sheet: "優惠店家", row: sheetRow, reason: "invalid_or_duplicate_merchant", merchantId: id });
+      continue;
     }
     const category = cellText(row.category);
     merchants.set(id, {
@@ -168,13 +186,20 @@ export function parseMerchantDirectory(rows: MerchantSheetRows, today = todayInT
       mapsUrl: safeMapsUrl(row.gmaps_link),
       // Sheet coordinates win; a blank cell falls back to the Google Maps link (lib/merchant-locations.ts).
       location: parseCoordinatePair(row.coordinates) ?? parseLocation(row.latitude, row.longitude),
+      isPublished: published,
       offers: [],
     });
+  }
+  // Keep the sheet's row order for the merchant list.
+  const merchantOrder = new Map<string, number>();
+  merchantRows.forEach(({ row }, index) => {
+    const id = rowId(row.mer_id);
+    if (id && !merchantOrder.has(id)) merchantOrder.set(id, index);
   });
 
   const offerRows = records(rows.offers, ["mer_id", "title", "title_en", "desc", "desc_en", "eligibility", "limitations", "limitations_en", "due_date", "publish_status"], "優惠內容");
   offerRows.forEach((row, index) => {
-    if (!isPublished(row.publish_status)) return;
+    const published = isPublished(row.publish_status);
     const id = rowId(row.mer_id);
     const merchant = id ? merchants.get(id) : undefined;
     const title = localized(row.title, row.title_en);
@@ -182,10 +207,11 @@ export function parseMerchantDirectory(rows: MerchantSheetRows, today = todayInT
     const dueDate = parseSheetDate(row.due_date);
     if (id && knownMerchantIds.has(id) && !merchant) return;
     if (!merchant || !title || !description || dueDate === undefined) {
-      logger.warn("merchants.row_skipped", { sheet: "優惠內容", row: index + 3, reason: "invalid_or_orphaned_offer", merchantId: id });
+      if (published && (!merchant || merchant.isPublished)) {
+        logger.warn("merchants.row_skipped", { sheet: "優惠內容", row: index + 3, reason: "invalid_or_orphaned_offer", merchantId: id });
+      }
       return;
     }
-    if (dueDate && dueDate < today) return;
     const eligibility = cellText(row.eligibility);
     merchant.offers.push({
       id: `${id}:${index + 3}`,
@@ -194,10 +220,32 @@ export function parseMerchantDirectory(rows: MerchantSheetRows, today = todayInT
       eligibility: eligibility ? eligibilityNames.get(eligibility) ?? { zh: eligibility, en: null } : null,
       limitations: localized(row.limitations, row.limitations_en),
       dueDate,
+      isPublished: published,
     });
   });
 
-  return [...merchants.values()].filter((merchant) => merchant.offers.length > 0);
+  const drafts = [...merchants.values()].sort((a, b) => (merchantOrder.get(a.id) ?? 0) - (merchantOrder.get(b.id) ?? 0));
+  const unique = (values: LocalizedText[]) => [...new Map(values.map((value) => [value.zh, value])).values()];
+  return {
+    categories: unique([...categoryNames.values(), ...drafts.flatMap((merchant) => merchant.category ? [merchant.category] : [])]),
+    eligibilities: unique([...eligibilityNames.values(), ...drafts.flatMap((merchant) => merchant.offers.flatMap((offer) => offer.eligibility ? [offer.eligibility] : []))]),
+    merchants: drafts,
+  };
+}
+
+/** The public rules: published merchants with at least one published offer that has not expired (Taipei date). */
+export function toPublishedListings(drafts: MerchantDraft[], today = todayInTaipei()): MerchantListing[] {
+  return drafts.flatMap(({ isPublished: merchantPublished, offers, ...merchant }) => {
+    if (!merchantPublished) return [];
+    const active = offers
+      .filter((offer) => offer.isPublished && (!offer.dueDate || offer.dueDate >= today))
+      .map(({ id, title, description, eligibility, limitations, dueDate }) => ({ id, title, description, eligibility, limitations, dueDate }));
+    return active.length > 0 ? [{ ...merchant, offers: active }] : [];
+  });
+}
+
+export function parseMerchantDirectory(rows: MerchantSheetRows, today = todayInTaipei()): MerchantListing[] {
+  return toPublishedListings(readMerchantSheet(rows).merchants, today);
 }
 
 function normalizeSearch(value: string): string {

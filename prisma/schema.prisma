@@ -112,3 +112,85 @@ model AddressPointImport {
   rowCount   Int
   sourceUrl  String
 }
+
+// 特約商家分類（原 Google 試算表「分類」分頁）。
+model MerchantCategory {
+  id        String     @id @default(cuid())
+  nameZh    String     @unique
+  nameEn    String?
+  sortOrder Int        @default(0)
+  createdAt DateTime   @default(now())
+  updatedAt DateTime   @updatedAt
+  merchants Merchant[]
+}
+
+// 優惠適用對象（原「適用對象」分頁）。
+model MerchantEligibility {
+  id        String          @id @default(cuid())
+  nameZh    String          @unique
+  nameEn    String?
+  sortOrder Int             @default(0)
+  createdAt DateTime        @default(now())
+  updatedAt DateTime        @updatedAt
+  offers    MerchantOffer[]
+}
+
+// 特約商家（原「優惠店家」分頁）。number 沿用試算表的 mer_id，公開網址為 /merchants/{number}。
+model Merchant {
+  id          String            @id @default(cuid())
+  number      Int               @unique @default(autoincrement())
+  nameZh      String
+  nameEn      String?
+  categoryId  String?
+  mapsUrl     String?
+  // 留空時改由 Google 地圖連結推算位置（lib/merchant-locations.ts）。
+  latitude    Float?
+  longitude   Float?
+  isPublished Boolean           @default(false)
+  createdAt   DateTime          @default(now())
+  updatedAt   DateTime          @updatedAt
+  createdBy   String
+  updatedBy   String
+  category    MerchantCategory? @relation(fields: [categoryId], references: [id], onDelete: SetNull)
+  offers      MerchantOffer[]
+
+  @@index([isPublished])
+}
+
+// 商家優惠（原「優惠內容」分頁）。dueDate 為臺北日期，過期後公開頁自動隱藏。
+model MerchantOffer {
+  id            String               @id @default(cuid())
+  merchantId    String
+  titleZh       String
+  titleEn       String?
+  descriptionZh String               @db.Text
+  descriptionEn String?              @db.Text
+  eligibilityId String?
+  limitationsZh String?              @db.Text
+  limitationsEn String?              @db.Text
+  dueDate       DateTime?            @db.Date
+  isPublished   Boolean              @default(false)
+  sortOrder     Int                  @default(0)
+  createdAt     DateTime             @default(now())
+  updatedAt     DateTime             @updatedAt
+  createdBy     String
+  updatedBy     String
+  merchant      Merchant             @relation(fields: [merchantId], references: [id], onDelete: Cascade)
+  eligibility   MerchantEligibility? @relation(fields: [eligibilityId], references: [id], onDelete: SetNull)
+
+  @@index([merchantId, sortOrder])
+}
+
+// 後台操作紀錄，保留修改前後快照。
+model MerchantAuditLog {
+  id         String   @id @default(cuid())
+  actor      String
+  action     String
+  targetType String
+  targetId   String
+  before     Json?
+  after      Json?
+  createdAt  DateTime @default(now())
+
+  @@index([targetType, targetId, createdAt])
+}

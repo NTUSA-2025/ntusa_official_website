@@ -1,59 +1,56 @@
 import "server-only";
 
-import { google } from "googleapis";
 import { unstable_cache } from "next/cache";
+import { isMerchantTableMissing, toMerchantDraft } from "./merchant-admin";
 import { fillMissingLocations } from "./merchant-locations";
-import { parseMerchantDirectory, todayInTaipei, type MerchantListing, type MerchantSheetRows } from "./merchants";
+import { fetchMerchantSheetRows, isMerchantSheetConfigured } from "./merchant-sheet-import";
+import { chooseMerchantSource, readMerchantSourceSetting, type MerchantSource } from "./merchant-source";
+import { parseMerchantDirectory, toPublishedListings, todayInTaipei, type MerchantListing } from "./merchants";
+import prisma from "./prisma";
 
-const RANGES = [
-  "'分類'!A:B",
-  "'適用對象'!A:B",
-  // Read past column F so optional columns such as latitude/longitude are included.
-  "'優惠店家'!A:Z",
-  "'優惠內容'!A:J",
-];
+/** Ordering shared by the public directory and the admin list. */
+export const MERCHANT_ORDER = [{ number: "asc" as const }];
+export const OFFER_ORDER = [{ sortOrder: "asc" as const }, { createdAt: "asc" as const }];
 
-const getCachedRows = unstable_cache(
-  async (spreadsheetId: string): Promise<MerchantSheetRows> => {
-    const email = process.env.MERCHANTS_SERVICE_ACCOUNT_EMAIL;
-    const key = process.env.MERCHANTS_PRIVATE_KEY?.replace(/^["']|["']$/g, "").replace(/\\n/g, "\n");
-    if (!email || !key) throw new Error("特約商家讀取憑證尚未設定");
-    const auth = new google.auth.JWT({
-      email,
-      key,
-      scopes: ["https://www.googleapis.com/auth/spreadsheets.readonly"],
-      // Share the specific workbook with this account. Do not impersonate a Workspace admin.
-    });
-    const sheets = google.sheets({ version: "v4", auth });
-    const response = await sheets.spreadsheets.values.batchGet({
-      spreadsheetId,
-      ranges: RANGES,
-      valueRenderOption: "UNFORMATTED_VALUE",
-      dateTimeRenderOption: "SERIAL_NUMBER",
-    });
-    const valueRanges = response.data.valueRanges;
-    if (!valueRanges || valueRanges.length !== RANGES.length) {
-      throw new Error("特約商家資料表缺少必要分頁");
-    }
-    const [categories, eligibilities, merchants, offers] = valueRanges.map((range) => range.values ?? []);
-    return { categories, eligibilities, merchants, offers };
-  },
-  // Bump the version whenever RANGES change, so rows cached with the old columns are not reused.
-  ["merchant-directory-rows", "v2"],
-  { revalidate: 21_600 },
-);
+// The sheet is read at most every six hours, as before the database existed.
+const getCachedSheetRows = unstable_cache(fetchMerchantSheetRows, ["merchant-directory-rows", "v2"], { revalidate: 21_600 });
+
+/** Which source the public directory reads right now (see lib/merchant-source.ts). */
+export async function getMerchantSource(): Promise<MerchantSource> {
+  const setting = readMerchantSourceSetting(process.env.MERCHANTS_SOURCE);
+  if (setting !== "auto") return setting;
+  let merchantCount: number | null;
+  try {
+    merchantCount = await prisma.merchant.count();
+  } catch (error) {
+    if (!isMerchantTableMissing(error)) throw error;
+    merchantCount = null;
+  }
+  return chooseMerchantSource({ setting, merchantCount, sheetConfigured: isMerchantSheetConfigured() });
+}
+
+async function getDatabaseDirectory(today: string): Promise<MerchantListing[]> {
+  const records = await prisma.merchant.findMany({
+    where: { isPublished: true },
+    orderBy: MERCHANT_ORDER,
+    include: {
+      category: true,
+      offers: { where: { isPublished: true }, orderBy: OFFER_ORDER, include: { eligibility: true } },
+    },
+  });
+  return toPublishedListings(records.map(toMerchantDraft), today);
+}
 
 export async function getMerchantDirectory(): Promise<MerchantListing[]> {
-  // Local testing without the Google Sheet. Ignored outside `next dev`.
+  // Local testing without a database or sheet. Ignored outside `next dev`.
   if (process.env.NODE_ENV === "development" && process.env.MERCHANTS_FIXTURE === "1") {
     const { DEV_MERCHANT_FIXTURE } = await import("./merchant-dev-fixture");
     return DEV_MERCHANT_FIXTURE;
   }
-  const spreadsheetId = process.env.MERCHANTS_SHEET_ID;
-  const email = process.env.MERCHANTS_SERVICE_ACCOUNT_EMAIL;
-  const key = process.env.MERCHANTS_PRIVATE_KEY?.replace(/^["']|["']$/g, "").replace(/\\n/g, "\n");
-  if (!spreadsheetId || !email || !key) throw new Error("特約商家資料來源尚未設定");
-  const rows = await getCachedRows(spreadsheetId);
-  // Apply expiry at request time, so midnight in Taipei does not depend on cache refresh.
-  return fillMissingLocations(parseMerchantDirectory(rows, todayInTaipei()));
+  // Apply expiry at request time, so midnight in Taipei does not depend on any cache.
+  const today = todayInTaipei();
+  const listings = (await getMerchantSource()) === "sheet"
+    ? parseMerchantDirectory(await getCachedSheetRows(), today)
+    : await getDatabaseDirectory(today);
+  return fillMissingLocations(listings);
 }

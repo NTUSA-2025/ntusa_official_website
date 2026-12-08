@@ -1,5 +1,5 @@
 import { describe, expect, it, vi } from "vitest";
-import { displayText, parseCoordinatePair, parseLocation, parseMerchantDirectory, parseSheetDate, pickRandomMerchant, searchMerchants, todayInTaipei, type MerchantSheetRows } from "./merchants";
+import { displayText, parseCoordinatePair, parseLocation, parseMerchantDirectory, parseSheetDate, pickRandomMerchant, readMerchantSheet, searchMerchants, todayInTaipei, toPublishedListings, type MerchantDraft, type MerchantSheetRows } from "./merchants";
 
 function sampleRows(): MerchantSheetRows {
   return {
@@ -199,5 +199,77 @@ describe("pickRandomMerchant", () => {
 
   it("still returns the only merchant when it was also the previous draw", () => {
     expect(pickRandomMerchant([listing("a")], "a", () => 0.7)?.id).toBe("a");
+  });
+});
+
+describe("readMerchantSheet", () => {
+  it("keeps unpublished merchants, unpublished offers, and expired offers for the import", () => {
+    const { merchants } = readMerchantSheet(sampleRows());
+    expect(merchants.map((merchant) => [merchant.id, merchant.isPublished])).toEqual([["1", true], ["2", false]]);
+    expect(merchants[0].offers.map((offer) => [offer.title.zh, offer.isPublished, offer.dueDate])).toEqual([
+      ["學生定食85折", true, "2026-12-31"],
+      ["書籍9折", true, null],
+      ["過期優惠", true, "2026-01-01"],
+      ["未上架優惠", false, null],
+    ]);
+    expect(merchants[1].offers.map((offer) => offer.title.zh)).toEqual(["未上架店家優惠"]);
+    // Unsafe links are dropped even on unpublished rows.
+    expect(merchants[1].mapsUrl).toBeNull();
+  });
+
+  it("lists every category and eligibility, including names used only by rows", () => {
+    const rows = sampleRows();
+    rows.merchants[3][4] = "飲品";
+    rows.offers[5][5] = "研究生";
+    const { categories, eligibilities } = readMerchantSheet(rows);
+    expect(categories).toEqual([{ zh: "餐飲", en: "Dining" }, { zh: "飲品", en: null }]);
+    expect(eligibilities).toEqual([{ zh: "學生", en: "Students" }, { zh: "研究生", en: null }]);
+  });
+
+  it("prefers the published row when an ID is duplicated by an unpublished row above it", () => {
+    const rows = sampleRows();
+    rows.merchants.splice(2, 0, [1, "", "舊的下架列", "", "餐飲", false]);
+    const { merchants } = readMerchantSheet(rows);
+    expect(merchants.find((merchant) => merchant.id === "1")).toMatchObject({ name: { zh: "花甲書店" }, isPublished: true });
+  });
+});
+
+describe("toPublishedListings", () => {
+  const offer = (id: string, overrides: Partial<MerchantDraft["offers"][number]> = {}): MerchantDraft["offers"][number] => ({
+    id,
+    title: { zh: id, en: null },
+    description: { zh: "內容", en: null },
+    eligibility: null,
+    limitations: null,
+    dueDate: null,
+    isPublished: true,
+    ...overrides,
+  });
+  const draft = (id: string, overrides: Partial<MerchantDraft> = {}): MerchantDraft => ({
+    id,
+    name: { zh: id, en: null },
+    category: null,
+    mapsUrl: null,
+    location: null,
+    isPublished: true,
+    offers: [offer(`${id}-a`)],
+    ...overrides,
+  });
+
+  it("keeps published merchants with an active offer and strips the publish flags", () => {
+    const [listing] = toPublishedListings([draft("m1")], "2026-11-20");
+    expect(listing).not.toHaveProperty("isPublished");
+    expect(listing.offers[0]).not.toHaveProperty("isPublished");
+  });
+
+  it("applies publish status and the Taipei expiry date, showing offers through their due date", () => {
+    const listings = toPublishedListings([
+      draft("hidden", { isPublished: false }),
+      draft("no-offers", { offers: [] }),
+      draft("all-hidden", { offers: [offer("x", { isPublished: false })] }),
+      draft("expired", { offers: [offer("y", { dueDate: "2026-11-19" })] }),
+      draft("mixed", { offers: [offer("today", { dueDate: "2026-11-20" }), offer("old", { dueDate: "2026-11-01" }), offer("off", { isPublished: false })] }),
+    ], "2026-11-20");
+    expect(listings.map((listing) => [listing.id, listing.offers.map((item) => item.id)])).toEqual([["mixed", ["today"]]]);
   });
 });
