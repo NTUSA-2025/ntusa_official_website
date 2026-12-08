@@ -3,7 +3,7 @@
 import { useMemo, useRef, useState, type ReactNode } from "react";
 import Link from "next/link";
 import { useTranslations } from "next-intl";
-import { displayText, searchMerchants, type MerchantListing } from "@/lib/merchants";
+import { displayText, pickRandomMerchant, searchMerchants, type MerchantListing } from "@/lib/merchants";
 import MerchantIcon from "./MerchantIcon";
 import MerchantMapResults from "./MerchantMapResults";
 import styles from "./merchants.module.css";
@@ -85,10 +85,28 @@ export default function MerchantDirectoryPageClient({
   const t = useTranslations("merchants");
   const [query, setQuery] = useState("");
   const [category, setCategory] = useState<string | null>(null);
+  const [luckyId, setLuckyId] = useState<string | null>(null);
   const searchRef = useRef<HTMLInputElement>(null);
+  const luckyButtonRef = useRef<HTMLButtonElement>(null);
+  const luckyTitleRef = useRef<HTMLHeadingElement>(null);
   const categories = useMemo(() => [...new Map(listings.flatMap((listing) => listing.category ? [[listing.category.zh, listing.category] as const] : [])).values()], [listings]);
   const results = useMemo(() => searchMerchants(listings, query, category), [listings, query, category]);
   const hasConditions = query.trim() !== "" || category !== null;
+  // The draw follows the current search and category, so a pick that no longer matches disappears.
+  const luckyPick = luckyId ? results.find((listing) => listing.id === luckyId) ?? null : null;
+
+  const drawLucky = () => {
+    const pick = pickRandomMerchant(results, luckyPick?.id ?? null);
+    if (!pick) return;
+    setLuckyId(pick.id);
+    // Move focus to the result so keyboard and screen-reader users land on the new pick.
+    requestAnimationFrame(() => luckyTitleRef.current?.focus());
+  };
+
+  const closeLucky = () => {
+    setLuckyId(null);
+    luckyButtonRef.current?.focus();
+  };
 
   const resetAll = () => {
     setQuery("");
@@ -98,11 +116,50 @@ export default function MerchantDirectoryPageClient({
 
   const countText = t(hasConditions ? "resultCountFound" : "resultCountAll", { count: results.length });
   const header = (text: string) => (
-    <div className={styles.resultsHeader}>
-      <h2 className={styles.visuallyHidden}>{t("resultsTitle")}</h2>
-      <p className={styles.count} aria-live="polite">{text}</p>
-      {listings.length > 0 && <ViewToggle view={view} />}
-    </div>
+    <>
+      <div className={styles.resultsHeader}>
+        <h2 className={styles.visuallyHidden}>{t("resultsTitle")}</h2>
+        <p className={styles.count} aria-live="polite">{text}</p>
+        <div className={styles.headerActions}>
+          {results.length > 0 && (
+            <button
+              ref={luckyButtonRef}
+              type="button"
+              className={styles.luckyButton}
+              onClick={drawLucky}
+              aria-describedby="merchant-lucky-hint"
+            >
+              <MerchantIcon name="dice" size={18} />
+              {t("luckyDraw")}
+              <span id="merchant-lucky-hint" className={styles.visuallyHidden}>{t("luckyDrawHint", { count: results.length })}</span>
+            </button>
+          )}
+          {listings.length > 0 && <ViewToggle view={view} />}
+        </div>
+      </div>
+      {luckyPick && (
+        <section className={styles.lucky} aria-labelledby="merchant-lucky-title">
+          <div className={styles.luckyHead}>
+            <h2 id="merchant-lucky-title" ref={luckyTitleRef} tabIndex={-1} className={styles.luckyTitle}>
+              <MerchantIcon name="dice" size={20} />
+              {t("luckyResultTitle")}
+            </h2>
+            <button type="button" className={styles.luckyClose} aria-label={t("luckyClose")} onClick={closeLucky}>
+              <MerchantIcon name="close" size={18} />
+            </button>
+          </div>
+          <div key={luckyPick.id} className={styles.luckyCard}>
+            <MerchantCard listing={luckyPick} locale={locale} fromMap={view === "map"} />
+          </div>
+          {results.length > 1 && (
+            <button type="button" className={styles.outlineButton} onClick={drawLucky}>
+              <MerchantIcon name="dice" size={18} />
+              {t("luckyRedraw")}
+            </button>
+          )}
+        </section>
+      )}
+    </>
   );
   const list = (items: MerchantListing[], compact = false) => (
     <ul className={compact ? `${styles.list} ${styles.listCompact}` : styles.list}>

@@ -1,5 +1,5 @@
 import { describe, expect, it, vi } from "vitest";
-import { displayText, parseCoordinatePair, parseLocation, parseMerchantDirectory, parseSheetDate, searchMerchants, todayInTaipei, type MerchantSheetRows } from "./merchants";
+import { displayText, parseCoordinatePair, parseLocation, parseMerchantDirectory, parseSheetDate, pickRandomMerchant, searchMerchants, todayInTaipei, type MerchantSheetRows } from "./merchants";
 
 function sampleRows(): MerchantSheetRows {
   return {
@@ -174,5 +174,30 @@ describe("merchant sheet conversion", () => {
 
   it("uses the Taipei calendar day", () => {
     expect(todayInTaipei(new Date("2026-11-19T16:30:00Z"))).toBe("2026-11-20");
+  });
+});
+
+describe("pickRandomMerchant", () => {
+  const listing = (id: string) => ({ id, name: { zh: id, en: null }, category: null, mapsUrl: null, location: null, offers: [] });
+  const listings = ["a", "b", "c"].map(listing);
+
+  it("returns null when there is nothing to draw", () => {
+    expect(pickRandomMerchant([])).toBeNull();
+  });
+
+  it("uses the random source to choose from the candidates", () => {
+    expect(pickRandomMerchant(listings, null, () => 0)?.id).toBe("a");
+    expect(pickRandomMerchant(listings, null, () => 0.5)?.id).toBe("b");
+    expect(pickRandomMerchant(listings, null, () => 0.999999)?.id).toBe("c");
+  });
+
+  it("never repeats the previous merchant when another one is available", () => {
+    for (const value of [0, 0.4, 0.8, 0.999999]) {
+      expect(pickRandomMerchant(listings, "b", () => value)?.id).not.toBe("b");
+    }
+  });
+
+  it("still returns the only merchant when it was also the previous draw", () => {
+    expect(pickRandomMerchant([listing("a")], "a", () => 0.7)?.id).toBe("a");
   });
 });
