@@ -10,7 +10,6 @@
   --m-pill: 100px;
 
   min-height: 70vh;
-  padding-top: var(--nav-h);
   background: var(--color-surface);
 }
 
