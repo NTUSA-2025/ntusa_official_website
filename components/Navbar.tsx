@@ -6,6 +6,7 @@ import Link from "next/link";
 import { usePathname } from "next/navigation";
 import { useSession, signOut } from "next-auth/react";
 import { useTranslations } from "next-intl";
+import { isMerchantManager } from "@/lib/merchant-admin";
 import LocaleSwitcher from "./LocaleSwitcher";
 
 type NavItem = { href: string; label: string };
@@ -77,7 +78,7 @@ export default function Navbar() {
 
   const isNavActive = (item: NavItem) => (
     pathname === item.href
-    || (item.href === "/merchants" && pathname.startsWith("/merchants/"))
+    || (item.href === "/merchants" && pathname.startsWith("/merchants/") && !pathname.startsWith("/merchants/manage"))
     || (item.href === "/data" && pathname === "/university-meeting-representatives")
   );
   const isAdminRouteActive = [
@@ -85,9 +86,11 @@ export default function Navbar() {
     "/review",
     "/minutes/upload",
     "/student-rights/cases/manage",
+    "/merchants/manage",
   ].some((route) => pathname === route || pathname.startsWith(`${route}/`));
   const canManageStudentRightsCases = session?.user?.department === "資訊部"
     || session?.user?.department === "學權部";
+  const canManageMerchants = isMerchantManager(session ?? null);
 
   return (
     <>
@@ -140,6 +143,11 @@ export default function Navbar() {
                     {canManageStudentRightsCases ? (
                       <Link href="/student-rights/cases/manage" role="menuitem" className="nav-admin-item" onClick={() => setIsAdminMenuOpen(false)}>
                         {t("caseManagement")}
+                      </Link>
+                    ) : null}
+                    {canManageMerchants ? (
+                      <Link href="/merchants/manage" role="menuitem" className="nav-admin-item" onClick={() => setIsAdminMenuOpen(false)}>
+                        {t("merchantAdmin")}
                       </Link>
                     ) : null}
                     <button
@@ -210,6 +218,11 @@ export default function Navbar() {
               {canManageStudentRightsCases ? (
                 <Link href="/student-rights/cases/manage" className="drawer-link" onClick={closeDrawer} style={{ color: "var(--color-brand-dark)", fontWeight: "bold" }}>
                   {t("caseManagement")}
+                </Link>
+              ) : null}
+              {canManageMerchants ? (
+                <Link href="/merchants/manage" className="drawer-link" onClick={closeDrawer} style={{ color: "var(--color-brand-dark)", fontWeight: "bold" }}>
+                  {t("merchantAdmin")}
                 </Link>
               ) : null}
               <button onClick={() => { closeDrawer(); signOut({ callbackUrl: '/' }); }} className="drawer-link" style={{ color: "#e53e3e", textAlign: "left" }}>

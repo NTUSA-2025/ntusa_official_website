@@ -1,0 +1,188 @@
+/* Merchant admin. Panels, buttons, and status pills reuse the case-manager and .btn globals. */
+.page {
+  max-width: 1120px;
+  margin: 0 auto;
+  padding: 40px 24px 80px;
+}
+
+.header {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: flex-end;
+  justify-content: space-between;
+  gap: 16px 24px;
+  margin-bottom: 24px;
+}
+
+.header h1 { margin: 8px 0; color: var(--color-secondary); }
+.header p { margin: 0; color: var(--color-text-secondary); }
+
+.headerActions { display: flex; flex-wrap: wrap; gap: 10px; }
+
+.stack { display: grid; gap: 20px; }
+
+.panel {
+  padding: 24px;
+  border: 1px solid var(--color-border);
+  border-radius: var(--radius-md);
+  background: var(--color-card-bg);
+  box-shadow: var(--shadow-sm);
+}
+
+.panel h2 { margin: 0 0 16px; color: var(--color-secondary); }
+
+@media (max-width: 599px) {
+  .panel { padding: 18px 16px; }
+}
+
+.merchantList { display: grid; gap: 10px; margin: 0; padding: 0; list-style: none; }
+
+.merchantLink {
+  display: grid;
+  grid-template-columns: auto minmax(0, 1fr) auto;
+  align-items: center;
+  gap: 4px 14px;
+  padding: 14px 16px;
+  border: 1px solid var(--color-border);
+  border-radius: var(--radius-sm);
+  background: var(--color-surface);
+  color: inherit;
+  transition: border-color var(--transition), box-shadow var(--transition);
+}
+
+.merchantLink:hover { border-color: var(--color-brand); box-shadow: var(--shadow-sm); }
+.merchantLink:focus-visible { outline: 3px solid var(--color-brand); outline-offset: 3px; }
+
+.merchantNumber { color: var(--color-brand-dark); font-size: 13px; font-weight: 700; font-variant-numeric: tabular-nums; }
+.merchantName { margin: 0; color: var(--color-secondary); font-size: 16px; font-weight: 700; }
+.merchantMeta { grid-column: 2; margin: 0; color: var(--color-text-secondary); font-size: 13px; }
+
+.form { display: grid; gap: 4px; }
+
+.grid { display: grid; gap: 0 16px; }
+.gridThree { display: grid; gap: 0 16px; }
+
+@media (min-width: 720px) {
+  .grid { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+  .gridThree { grid-template-columns: repeat(3, minmax(0, 1fr)); }
+}
+
+.field { display: grid; align-content: start; gap: 6px; margin-bottom: 14px; }
+
+.field label { color: var(--color-secondary); font-size: 14px; font-weight: 700; }
+
+.field input,
+.field select,
+.field textarea {
+  width: 100%;
+  min-height: 44px;
+  padding: 10px 12px;
+  border: 1px solid var(--color-border);
+  border-radius: var(--radius-sm);
+  background: #fff;
+  font: inherit;
+  font-size: 16px;
+}
+
+.field textarea { resize: vertical; }
+
+.field [aria-invalid="true"] { border-color: #a82727; }
+
+.field input:focus-visible,
+.field select:focus-visible,
+.field textarea:focus-visible { outline: 3px solid var(--color-brand); outline-offset: 1px; }
+
+.hint { margin: 0; color: var(--color-text-secondary); font-size: 13px; }
+.fieldError { margin: 0; color: #a82727; font-size: 13px; font-weight: 700; }
+
+.switch {
+  display: inline-flex;
+  align-items: center;
+  gap: 10px;
+  min-height: 44px;
+  color: var(--color-secondary);
+  font-weight: 700;
+  cursor: pointer;
+}
+
+.switch input { width: 20px; height: 20px; accent-color: var(--color-brand-dark); }
+
+.actions { display: flex; flex-wrap: wrap; align-items: center; gap: 10px; margin-top: 8px; }
+
+.feedback {
+  margin: 10px 0 0;
+  padding: 10px 12px;
+  border-radius: var(--radius-sm);
+  background: var(--color-brand-light);
+  color: var(--color-secondary);
+  font-size: 14px;
+}
+
+.feedbackError { background: #fff0f0; color: #a82727; }
+
+.sectionHeading { display: flex; flex-wrap: wrap; align-items: baseline; justify-content: space-between; gap: 8px 16px; margin-bottom: 16px; }
+.sectionHeading h2 { margin: 0; }
+.sectionHeading span { color: var(--color-text-secondary); font-size: 14px; }
+
+.offerList { display: grid; gap: 16px; margin: 0; padding: 0; list-style: none; }
+
+.offerItem { padding: 16px; border: 1px solid var(--color-border); border-radius: var(--radius-sm); background: var(--color-surface); }
+
+.offerHead { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 8px; margin-bottom: 12px; }
+.offerHead h3 { margin: 0; color: var(--color-secondary); font-size: 16px; }
+
+.badges { display: flex; flex-wrap: wrap; gap: 6px; }
+
+.badgeWarning { background: #fff3dc !important; color: #8a5a00 !important; }
+
+.newOffer { margin-top: 16px; border: 1px dashed var(--color-border); border-radius: var(--radius-sm); padding: 0 16px; }
+.newOffer > summary { min-height: 48px; display: flex; align-items: center; color: var(--color-brand-dark); font-weight: 700; cursor: pointer; }
+.newOffer[open] { padding-bottom: 16px; }
+
+.deleteButton {
+  min-height: 40px;
+  padding: 0 14px;
+  border: 1px solid #e3b4b4;
+  border-radius: 999px;
+  background: #fff;
+  color: #a82727;
+  font: inherit;
+  font-size: 14px;
+  font-weight: 700;
+  cursor: pointer;
+}
+
+.deleteButton:hover { background: #fff0f0; }
+.deleteButton:focus-visible { outline: 3px solid #a82727; outline-offset: 2px; }
+
+.dangerZone { display: flex; justify-content: flex-end; }
+
+.optionsLayout { display: grid; gap: 20px; }
+
+@media (min-width: 960px) {
+  .optionsLayout { grid-template-columns: repeat(2, minmax(0, 1fr)); align-items: start; }
+}
+
+.optionList { display: grid; gap: 12px; margin: 0 0 20px; padding: 0; list-style: none; }
+
+.optionItem { padding: 12px; border: 1px solid var(--color-border); border-radius: var(--radius-sm); background: var(--color-surface); }
+
+.optionForm {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) minmax(0, 1fr) 84px auto;
+  align-items: end;
+  gap: 0 10px;
+}
+
+.optionForm .field { margin-bottom: 0; }
+.optionForm > button { min-height: 44px; }
+.optionFeedback { grid-column: 1 / -1; }
+
+.optionFooter { display: flex; align-items: center; justify-content: space-between; gap: 8px; margin-top: 8px; color: var(--color-text-secondary); font-size: 13px; }
+
+@media (max-width: 599px) {
+  .optionForm { grid-template-columns: 1fr 1fr; gap: 10px; }
+  .optionForm > button { grid-column: 1 / -1; }
+}
+
+.importPanel p { color: var(--color-text-secondary); }
